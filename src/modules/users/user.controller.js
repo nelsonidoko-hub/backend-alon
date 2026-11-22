@@ -39,6 +39,19 @@ export const removePushSubscription = asyncHandler(async (req, res) => {
   res.json({ message: 'Unsubscribed' });
 });
 
+// Phone-app push (Firebase). One entry per phone; the same token is never stored twice, even across accounts.
+export const saveFcmToken = asyncHandler(async (req, res) => {
+  const { token, platform } = req.body;
+  await User.updateMany({ fcmTokens: { $elemMatch: { token } } }, { $pull: { fcmTokens: { token } } });
+  await User.updateOne({ _id: req.user._id }, { $push: { fcmTokens: { $each: [{ token, platform: platform || 'android', updatedAt: new Date() }], $slice: -5 } } });
+  res.status(201).json({ message: 'Saved' });
+});
+
+export const removeFcmToken = asyncHandler(async (req, res) => {
+  await User.updateOne({ _id: req.user._id }, { $pull: { fcmTokens: { token: req.body.token } } });
+  res.json({ message: 'Removed' });
+});
+
 // Change the phone number on the account: a code goes to the NEW number, and the number only changes once the code is entered.
 export const requestPhoneChange = asyncHandler(async (req, res) => {
   const { phone } = req.body;

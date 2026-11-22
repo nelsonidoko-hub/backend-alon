@@ -34,3 +34,5 @@ export const phoneConfirmSchema = z.object({ phone, code: z.string().regex(/^\d{
 
 export const emailRequestSchema = z.object({ email: z.string().trim().toLowerCase().email().max(120) });
 export const emailConfirmSchema = z.object({ email: z.string().trim().toLowerCase().email().max(120), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') });
+
+export const fcmTokenSchema = z.object({ token: z.string().min(20).max(4096), platform: z.enum(['android', 'ios', 'web']).optional() });

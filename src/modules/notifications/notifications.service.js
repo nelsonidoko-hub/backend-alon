@@ -6,6 +6,7 @@ import { logger } from '../../utils/logger.js';
 import { User } from '../users/user.model.js';
 import { emitToUser, isUserOnline } from '../../realtime/io.js';
 import { sendSms } from './sms.service.js';
+import { fcmEnabled, sendFcm } from './fcm.js';
 import { Notification } from './notification.model.js';
 import { whatsappNotify } from '../whatsapp/whatsapp.notify.js'; // FEATURE: WHATSAPP
 
@@ -47,7 +48,7 @@ export async function notifyUser(userId, event, payload = {}, { title, body, sms
     }
     if (await isUserOnline(userId)) return;
 
-    const user = await User.findById(userId).select('phone email notificationPrefs +pushSubscriptions');
+    const user = await User.findById(userId).select('phone email notificationPrefs +pushSubscriptions +fcmTokens');
     if (!user) return;
 
     let pushed = false;
@@ -64,6 +65,17 @@ export async function notifyUser(userId, event, payload = {}, { title, body, sms
             await User.updateOne({ _id: userId }, { $pull: { pushSubscriptions: { endpoint: sub.endpoint } } });
           }
         }
+      }
+    }
+    // Installed Android/iPhone app (Firebase)
+    if (fcmEnabled && title && user.fcmTokens?.length) {
+      try {
+        const tokens = user.fcmTokens.map((t) => t.token);
+        const { sent, dead } = await sendFcm(tokens, { title, body, data: { ...payload, event, url } });
+        if (sent > 0) pushed = true;
+        if (dead.length) await User.updateOne({ _id: userId }, { $pull: { fcmTokens: { token: { $in: dead } } } });
+      } catch (err) {
+        logger.warn({ err: err.message }, 'FCM send failed');
       }
     }
     // >>> FEATURE: WHATSAPP (start). Riders who chat with FoloRide, or turn it on in Profile, get important updates here. Off with WHATSAPP_ENABLED=false

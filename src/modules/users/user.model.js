@@ -29,6 +29,11 @@ const userSchema = new mongoose.Schema(
       push: { type: Boolean, default: true },
       categories: { type: Object, default: undefined },
     },
+    fcmTokens: {
+      type: [{ _id: false, token: String, platform: String, updatedAt: { type: Date, default: Date.now } }],
+      default: [],
+      select: false,
+    },
     pushSubscriptions: {
       type: [{ _id: false, endpoint: String, keys: { p256dh: String, auth: String } }],
       default: [],
@@ -42,6 +47,7 @@ userSchema.set('toJSON', {
   transform: (_doc, ret) => {
     delete ret.__v;
     delete ret.pushSubscriptions;
+    delete ret.fcmTokens;
     return ret;
   },
 });

@@ -22,6 +22,8 @@ const schema = z.object({
   JOBS_ENABLED: z.enum(['true', 'false']).default('true'),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
+  // Firebase service account JSON (one line) or the same JSON base64-encoded. Needed for push to the Android/iPhone app.
+  FIREBASE_SERVICE_ACCOUNT: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@example.com'),
   // SMS: 'auto' uses whichever provider has a key (Infobip first). Set to 'termii' later to make Termii the main one.
   SMS_PROVIDER: z.enum(['auto', 'infobip', 'termii', 'brevo']).default('auto'),
@@ -69,6 +71,8 @@ const schema = z.object({
   DRIVER_CANCEL_WARN: z.coerce.number().int().min(1).default(3), // cancellations in 24h that trigger a warning
   DRIVER_CANCEL_LOCK: z.coerce.number().int().min(1).default(5), // cancellations in 24h that lock going online
   DRIVER_CANCEL_LOCK_HOURS: z.coerce.number().min(1).default(24),
+  NOSHOW_RADIUS_METERS: z.coerce.number().min(30).default(150), // the driver must be this close to the pick-up stop to say "I've arrived" or mark a no-show
+  NOSHOW_WAIT_MINUTES: z.coerce.number().min(0).default(3), // minutes the driver must wait after arriving before marking a no-show
   DRIVER_TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(60), // new drivers pay no commission for this many days after approval
   COMMUTE_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(0),
   NO_SHOW_FEE_PERCENT: z.coerce.number().min(0).max(100).default(0),
