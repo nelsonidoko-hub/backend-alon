@@ -27,8 +27,11 @@ const bookingSchema = new mongoose.Schema(
     settledAt: Date,
     lateCancel: { type: Boolean, default: false }, // cancelled after the cab was arriving
     cancelFeeKobo: { type: Number, default: 0 },
+    driverArrivedAt: Date, // the driver confirmed (near the stop) that they arrived
+    noShowDisputed: { type: Boolean, default: false }, // marked no-show although the rider had tapped "I'm at the stop"
     atStopAt: Date, // the rider tapped "I'm at the stop"
     paymentConfirmed: { type: Boolean, default: false },
+    autoCompleted: { type: Boolean, default: false }, // closed by the system because the trip ran past the maximum time
     cancelledBy: { type: String, enum: ['passenger', 'driver', 'admin', 'system'] },
     cancelReason: String,
     shareToken: String,

@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import { logger, logOnce } from '../utils/logger.js';
 import { markStaleSessions, closeAbandonedSessions } from '../modules/sessions/sessions.service.js';
-import { expireStaleBookings } from '../modules/bookings/bookings.service.js';
+import { expireStaleBookings, autoCompleteStaleTrips } from '../modules/bookings/bookings.service.js';
 import { reconcileSettlements, reconcileCashCommissions } from '../modules/wallet/wallet.service.js';
 import {
   sendCommuteReminders,
@@ -18,6 +18,7 @@ export function startJobs() {
     try {
       await markStaleSessions();
       await expireStaleBookings();
+      await autoCompleteStaleTrips();
       await sendCommuteReminders();
       await expireCommuteTrips();
       await reconcileSettlements();

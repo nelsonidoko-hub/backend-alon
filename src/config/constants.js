@@ -6,6 +6,8 @@ export const ARRIVING_METERS = 500;
 export const PASSED_METERS = 100;
 export const OFF_ROUTE_METERS = Number(process.env.OFF_ROUTE_METERS ?? 1500); // 0 turns the check off. Set OFF_ROUTE_METERS on Render to change it. // a cab further than this from the route line is not really on it
 // An unused booking is released after this long (set BOOKING_EXPIRY_MINUTES on Render; was 45).
+// A trip still "picked up" after this long is closed by the system (set TRIP_MAX_HOURS on Render; default 4).
+export const TRIP_MAX_MS = Number(process.env.TRIP_MAX_HOURS ?? 4) * 60 * 60 * 1000;
 export const BOOKING_EXPIRY_MS = Number(process.env.BOOKING_EXPIRY_MINUTES ?? 30) * 60 * 1000;
 // Cancelling once the cab is nearly at the stop ("arriving") costs this much (wallet payers are charged it; it goes to the driver).
 export const LATE_CANCEL_FEE_NAIRA = Number(process.env.LATE_CANCEL_FEE_NAIRA ?? 150);

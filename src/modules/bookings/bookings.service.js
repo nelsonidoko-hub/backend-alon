@@ -10,12 +10,13 @@ import { announceSeats, getLivePosition } from '../sessions/sessions.live.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { joinUserToRoom } from '../../realtime/io.js';
 import { toKobo, holdFunds, releaseHold, settleBookingDoc, chargeCashCommission } from '../wallet/wallet.service.js';
-import { project, etaSeconds } from '../../utils/geo.js';
+import { project, etaSeconds, haversine } from '../../utils/geo.js';
 import { fileUrl } from '../uploads/storage.service.js';
 import { AppError } from '../../utils/AppError.js';
 import { env, riderUrl } from '../../config/env.js';
 import {
   ACTIVE_BOOKING_STATUSES,
+  TRIP_MAX_MS,
   BOOKING_EXPIRY_MS,
   CAB_FRESH_MS,
   LATE_CANCEL_FEE_NAIRA,
@@ -94,6 +95,7 @@ export async function presentBooking(input, { withLive = false, includeCode = tr
     cancelReason: b.cancelReason,
     rated: b.rated,
     atStopAt: b.atStopAt,
+    driverArrivedAt: b.driverArrivedAt || null,
     // What the rider is told to build trust: the seat is theirs, and what happens to the money.
     heldNaira: b.heldKobo ? Math.round(b.heldKobo / 100) : 0,
     lateCancelFee: LATE_CANCEL_FEE_NAIRA,
@@ -380,11 +382,63 @@ export async function complete(driver, bookingId, paymentConfirmed) {
   return { id: String(updated._id), status: updated.status };
 }
 
+/** How far the driver is from this booking's pick-up stop, in metres (null when we cannot see them). */
+async function distanceToPickup(b) {
+  const session = await DriverSession.findById(b.sessionId);
+  const pos = session && getLivePosition(session);
+  if (!pos) return null;
+  const g = await getRouteGeometry(b.routeId, { activeOnly: false });
+  const stop = g.stops.find((s) => s.stopId === String(b.fromStopId));
+  if (!stop) return null;
+  return Math.round(haversine(pos, { lat: stop.location.lat, lng: stop.location.lng }));
+}
+
+/** When the driver may mark a no-show: a few minutes after arriving, longer if the rider said they were at the stop. */
+export const noShowAllowedAt = (b) => {
+  if (!b.driverArrivedAt) return null;
+  const wait = env.NOSHOW_WAIT_MINUTES * 60 * 1000 * (b.atStopAt ? 2 : 1);
+  return new Date(new Date(b.driverArrivedAt).getTime() + wait);
+};
+
+/** "I've arrived": only works close to the stop. It tells the rider to come now and starts the no-show wait. */
+export async function markDriverArrived(driver, bookingId) {
+  const b = await driverBooking(driver, bookingId);
+  if (!['confirmed', 'arriving'].includes(b.status)) throw invalidState(b);
+  const dist = await distanceToPickup(b);
+  if (dist == null) throw new AppError(409, 'We cannot see your location. Turn on GPS and try again.', 'NO_GPS');
+  if (dist > env.NOSHOW_RADIUS_METERS) {
+    throw new AppError(409, `You are ${dist} m from the pick-up stop. Get within ${env.NOSHOW_RADIUS_METERS} m, then tap again.`, 'NOT_AT_STOP');
+  }
+  if (!b.driverArrivedAt) {
+    const updated = await Booking.findOneAndUpdate({ _id: b._id, driverArrivedAt: null }, { $set: { driverArrivedAt: new Date() } }, { new: true });
+    if (updated) {
+      notifyUser(updated.passengerId, 'booking:status', { bookingId: String(updated._id), status: updated.status, driverArrived: true },
+        { title: 'Your driver has arrived', body: 'Your cab is at the stop. Please come now.', sms: true });
+      return { arrivedAt: updated.driverArrivedAt, noShowAllowedAt: noShowAllowedAt(updated) };
+    }
+  }
+  const cur = await Booking.findById(b._id);
+  return { arrivedAt: cur.driverArrivedAt, noShowAllowedAt: noShowAllowedAt(cur) };
+}
+
 export async function noShow(driver, bookingId) {
   const b = await driverBooking(driver, bookingId);
+  // A no-show costs the rider a strike, so the driver has to prove they were at the stop and waited.
+  if (!['confirmed', 'arriving'].includes(b.status)) throw invalidState(b);
+  if (!b.driverArrivedAt) throw new AppError(409, "Tap \"I've arrived\" when you are at the stop. You can mark a no-show after waiting.", 'NOT_ARRIVED');
+  const allowedAt = noShowAllowedAt(b);
+  if (Date.now() < allowedAt.getTime()) {
+    const left = Math.ceil((allowedAt.getTime() - Date.now()) / 60000);
+    throw new AppError(409, `Please wait about ${left} more minute${left === 1 ? '' : 's'} for ${b.atStopAt ? 'a rider who says they are at the stop' : 'the rider'}.`, 'WAIT_LONGER');
+  }
+  const dist = await distanceToPickup(b);
+  if (dist == null || dist > env.NOSHOW_RADIUS_METERS * 2) {
+    throw new AppError(409, 'You have to be at the pick-up stop to mark a no-show.', 'NOT_AT_STOP');
+  }
   const updated = await transition(bookingId, ['confirmed', 'arriving'], 'no_show', {
     cancelledBy: 'driver',
     cancelledAt: new Date(),
+    noShowDisputed: Boolean(b.atStopAt),
   });
   if (!updated) throw invalidState(b);
   await releaseSeats(updated.sessionId, updated.seats);
@@ -420,7 +474,7 @@ export async function cancelByDriver(driver, bookingId, reasonCode = 'other') {
   await releaseSeats(updated.sessionId, updated.seats);
   await settleBookingDoc('ride', updated); // returns everything held to the rider's wallet
   await Driver.updateOne({ _id: driver._id }, { $inc: { cancelledTrips: 1 } });
-  const recent = await Booking.countDocuments({ driverId: driver._id, cancelledBy: 'driver', cancelledAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } });
+  const recent = await Booking.countDocuments({ driverId: driver._id, status: 'cancelled', cancelledBy: 'driver', cancelledAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } });
   let warning = null;
   if (recent >= env.DRIVER_CANCEL_LOCK) {
     const until = new Date(Date.now() + env.DRIVER_CANCEL_LOCK_HOURS * 60 * 60 * 1000);
@@ -482,6 +536,33 @@ export async function expireStaleBookings() {
       'booking:status',
       { bookingId: String(updated._id), status: 'expired' },
       { title: 'Booking expired', body: 'Your FoloRide booking expired because the pick-up did not happen.', email: true }
+    );
+  }
+  return count;
+}
+
+/** A trip nobody finished (driver forgot, app closed, test trip) is closed after TRIP_MAX_HOURS so the rider is not stuck on it. */
+export async function autoCompleteStaleTrips() {
+  const cutoff = new Date(Date.now() - TRIP_MAX_MS);
+  const stale = await Booking.find({ status: 'picked_up', pickedUpAt: { $lt: cutoff } }).select('_id').limit(100).lean();
+  let count = 0;
+  for (const { _id } of stale) {
+    const updated = await transition(_id, ['picked_up'], 'completed', {
+      completedAt: new Date(),
+      autoCompleted: true,
+      paymentConfirmed: true,
+    });
+    if (!updated) continue;
+    count++;
+    await releaseSeats(updated.sessionId, updated.seats);
+    await settleBookingDoc('ride', updated);
+    await chargeCashCommission(updated);
+    await Driver.updateOne({ _id: updated.driverId }, { $inc: { totalTrips: 1 } });
+    notifyUser(
+      updated.passengerId,
+      'booking:status',
+      { bookingId: String(updated._id), status: 'completed' },
+      { title: 'Trip closed', body: 'Your trip was closed automatically because it ran longer than expected. You can rate your driver.' }
     );
   }
   return count;
