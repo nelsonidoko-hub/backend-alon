@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+import { getSetting, commissionFor as adminCommissionFor } from '../adminops/settings.js';
 import { Wallet, LedgerEntry, Topup, BankAccount, Withdrawal } from './wallet.models.js';
 import { Booking } from '../bookings/booking.model.js';
 import { Driver } from '../drivers/driver.model.js';
@@ -10,6 +11,7 @@ import { paystack, paymentsEnabled, PaystackError } from './paystack.service.js'
 import { env, riderUrl, driverUrl } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
 import { logger } from '../../utils/logger.js';
+
 
 export const toKobo = (naira) => Math.round(naira * 100);
 const naira = (kobo) => `₦${(kobo / 100).toLocaleString('en-NG')}`;
@@ -72,6 +74,7 @@ async function post(session, walletQuery, { type, amount = 0, held = 0, ref, met
 
 export async function walletView(user) {
   const w = await ensureWallet(user._id);
+  const commissionPercent = user.role === 'driver' ? await commissionFor('ride', user._id) : await getSetting('commissionPercent', env.COMMISSION_PERCENT);
   return {
     balance: w.balance,
     held: w.held,
@@ -238,7 +241,7 @@ export async function settleBookingDoc(kind, b) {
       driverUserId: doc.driverUserId,
       heldKobo: doc.heldKobo,
       chargeKobo: charge,
-      commissionPercent: kind === 'ride' ? await rideCommission(doc) : env.COMMUTE_COMMISSION_PERCENT,
+      commissionPercent: await commissionFor(kind, doc.driverUserId),
       reason: doc.status,
     });
     await (kind === 'ride' ? Booking : CommuteBooking).updateOne({ _id: doc._id }, { $set: { settledAt: new Date() } });

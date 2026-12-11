@@ -21,6 +21,7 @@
     "express": "^4.19.2",
     "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^7.3.1",
+    "firebase-admin": "^12.7.0",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.4.0",
@@ -29,8 +30,7 @@
     "pino-http": "^10.2.0",
     "socket.io": "^4.7.5",
     "web-push": "^3.6.7",
-    "zod": "^3.23.8",
-    "firebase-admin": "^12.6.0"
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "pino-pretty": "^11.2.1"

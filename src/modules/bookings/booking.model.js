@@ -12,6 +12,9 @@ const bookingSchema = new mongoose.Schema(
     fromStopId: ref('Stop'),
     toStopId: ref('Stop'),
     kind: { type: String, enum: ['seat', 'drop'], default: 'seat' }, // drop = the rider booked the whole cab
+    free: { type: Boolean, default: false }, // free staff carpool: no fare, no wallet money moves
+    needsAccept: { type: Boolean, default: false }, // a drop request waiting for the driver to accept
+    acceptBy: Date,
     seats: { type: Number, required: true, min: 1 },
     farePerSeat: { type: Number, required: true },
     fare: { type: Number, required: true },

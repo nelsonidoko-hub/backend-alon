@@ -37,7 +37,7 @@ export const presentNotification = (n) => ({
  * Sends a live event to the user's open app. When a title is given it is also saved to the
  * user's inbox, sent as a push if the app is closed, and (if sms is true) as an SMS when push is not possible.
  */
-export async function notifyUser(userId, event, payload = {}, { title, body, sms = false, whatsapp = false, type, url, email } = {}) {
+export async function notifyUser(userId, event, payload = {}, { title, body, sms = false, whatsapp = false, type, url, email, always = false } = {}) {
   try {
     emitToUser(userId, event, payload);
     // email: true sends the title and body as an email; an object gives a richer one (see email.notify.js). Sent whether or not the app is open.
@@ -46,7 +46,8 @@ export async function notifyUser(userId, event, payload = {}, { title, body, sms
       const item = await Notification.create({ userId, type: type || event, title, body, url, data: payload });
       emitToUser(userId, 'notification:new', presentNotification(item));
     }
-    if (await isUserOnline(userId)) return;
+    // `always` = important ride updates: send the phone push even if the app is open or only just went to the background.
+    if (!always && await isUserOnline(userId)) return;
 
     const user = await User.findById(userId).select('phone email notificationPrefs +pushSubscriptions +fcmTokens');
     if (!user) return;
@@ -91,4 +92,39 @@ export async function notifyUser(userId, event, payload = {}, { title, body, sms
   } catch (err) {
     logger.error({ err }, 'notifyUser failed');
   }
+}
+
+/**
+ * Sends one test notification straight to this user's phones and says what happened, so a person can see
+ * whether push works without waiting for a real booking.
+ */
+export async function pushTest(userId) {
+  const user = await User.findById(userId).select('+pushSubscriptions +fcmTokens');
+  const subs = user?.pushSubscriptions || [];
+  const tokens = (user?.fcmTokens || []).map((t) => t.token);
+  const out = { vapidOk: pushEnabled, browserPhones: subs.length, appPhones: tokens.length, delivered: 0, errors: [] };
+  const payload = JSON.stringify({ title: 'FoloRide test', body: 'Notifications are working on this phone.', event: 'test', data: { url: '/' } });
+  if (pushEnabled) {
+    for (const sub of subs) {
+      try {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload);
+        out.delivered += 1;
+      } catch (err) {
+        out.errors.push(`browser push failed (${err.statusCode || err.message})`);
+        if (err.statusCode === 404 || err.statusCode === 410) await User.updateOne({ _id: userId }, { $pull: { pushSubscriptions: { endpoint: sub.endpoint } } });
+      }
+    }
+  }
+  if (fcmEnabled && tokens.length) {
+    try {
+      const r = await sendFcm(tokens, { title: 'FoloRide test', body: 'Notifications are working on this phone.', data: { url: '/' } });
+      out.delivered += r.sent;
+      if (r.dead.length) await User.updateOne({ _id: userId }, { $pull: { fcmTokens: { token: { $in: r.dead } } } });
+    } catch (err) { out.errors.push(`app push failed (${err.message})`); }
+  }
+  if (!pushEnabled && !tokens.length) out.summary = 'Phone push is OFF on the server: the VAPID keys on Render are missing or invalid. Check the Render logs.';
+  else if (!subs.length && !tokens.length) out.summary = 'This account has no phone registered yet. Tap "Allow notifications on this device", allow it, then test again.';
+  else if (out.delivered > 0) out.summary = `Sent to ${out.delivered} phone${out.delivered > 1 ? 's' : ''}. If nothing appears, check the phone's notification settings or close the app and test again.`;
+  else out.summary = `Could not deliver. ${out.errors.join('; ') || 'No error reported.'}`;
+  return out;
 }

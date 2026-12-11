@@ -48,8 +48,20 @@ export const driverComplete = asyncHandler(async (req, res) => {
   res.json({ booking: await service.complete(req.driver, req.params.id, req.body.paymentConfirmed) });
 });
 
+export const driverAccept = asyncHandler(async (req, res) => {
+  res.json({ booking: await service.acceptDrop(req.driver, req.params.id) });
+});
+
+export const driverDecline = asyncHandler(async (req, res) => {
+  res.json({ booking: await service.declineDrop(req.driver, req.params.id) });
+});
+
 export const driverCancel = asyncHandler(async (req, res) => {
   res.json({ booking: await service.cancelByDriver(req.driver, req.params.id, req.body.reason) });
+});
+
+export const driverArrived = asyncHandler(async (req, res) => {
+  res.json(await service.markDriverArrived(req.driver, req.params.id));
 });
 
 export const driverNoShow = asyncHandler(async (req, res) => {

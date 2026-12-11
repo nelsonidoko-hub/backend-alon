@@ -6,7 +6,7 @@ import { getRouteGeometry } from '../routes/routes.service.js';
 import { project } from '../../utils/geo.js';
 import { CAB_FRESH_MS, OFF_ROUTE_METERS } from '../../config/constants.js';
 
-export async function listMapCabs() {
+export async function listMapCabs(viewerOrgId = null) {
   const sessions = await DriverSession.find({
     active: true,
     online: true,
@@ -18,6 +18,7 @@ export async function listMapCabs() {
     .lean();
   const out = [];
   for (const s of sessions) {
+    if (s.mode === 'carpool' && (!viewerOrgId || String(s.orgId) !== String(viewerOrgId))) continue;
     const pos = getLivePosition(s);
     if (!pos) continue;
     // Every online cab is shown on the map. One that is far from its route is flagged, so the app can show it dimmed

@@ -68,6 +68,9 @@ export async function presentBooking(input, { withLive = false, includeCode = tr
     id: String(b._id),
     status: b.status,
     kind: b.kind || 'seat',
+    free: Boolean(b.free),
+    needsAccept: Boolean(b.needsAccept),
+    acceptBy: b.acceptBy || null,
     seats: b.seats,
     fare: b.fare,
     farePerSeat: b.farePerSeat,
@@ -128,6 +131,8 @@ export async function presentBooking(input, { withLive = false, includeCode = tr
   return view;
 }
 
+const DROP_ACCEPT_MS = 2 * 60 * 1000; // how long a driver has to accept a drop
+
 export async function createBooking(user, { sessionId, fromStopId, toStopId, seats, paymentMethod, drop = false }) {
   if (await Booking.exists({ passengerId: user._id, active: true })) {
     throw new AppError(409, 'You already have an active booking', 'ALREADY_BOOKED');
@@ -171,9 +176,19 @@ export async function createBooking(user, { sessionId, fromStopId, toStopId, sea
     throw new AppError(409, 'This cab has already passed your stop', 'CAB_PASSED');
   }
 
+  const free = session.mode === 'carpool';
+  if (free) {
+    const o = user.organization;
+    if (!o?.verified || String(o.orgId) !== String(session.orgId)) {
+      throw new AppError(403, 'This free carpool is only for verified staff of the driver\'s organisation.', 'CARPOOL_NOT_ALLOWED');
+    }
+    if (drop) throw new AppError(409, 'A free carpool cab cannot be booked as a drop.', 'DROP_NOT_ALLOWED');
+  }
+  if (session.mode === 'drop' && !drop) throw new AppError(409, 'This driver only takes whole-cab drops.', 'SEATS_NOT_ALLOWED');
   const baseFare = await getFare(session.routeId, from.stopId, to.stopId);
   let farePerSeat = tierFare(baseFare, session.seatsTotal, session.seatsCapacity);
   let totalFare = farePerSeat * seats;
+  if (free) { farePerSeat = 0; totalFare = 0; paymentMethod = 'cash'; }
   if (drop) {
     // Whole cab: every seat, so only while nobody else has booked and the driver allows it.
     if (session.allowDrop === false) throw new AppError(409, 'This driver only takes shared seats.', 'DROP_NOT_ALLOWED');
@@ -213,6 +228,8 @@ export async function createBooking(user, { sessionId, fromStopId, toStopId, sea
           fromStopId,
           toStopId,
           kind: drop ? 'drop' : 'seat',
+          free,
+          ...(drop && { needsAccept: true, acceptBy: new Date(Date.now() + DROP_ACCEPT_MS) }),
           seats,
           farePerSeat,
           fare: totalFare,
@@ -243,9 +260,19 @@ export async function createBooking(user, { sessionId, fromStopId, toStopId, sea
     driver.userId,
     'booking:created',
     { bookingId: String(booking._id), seats, drop, from: from.name, passenger: firstName(user.name) },
-    { title: drop ? 'New DROP: whole cab booked' : 'New booking', body: drop ? `Whole cab booked from ${from.name}. No other riders will board.` : `${seats} seat(s) booked from ${from.name}.` }
+    drop
+      ? { title: 'Drop request: accept?', body: `A rider wants the whole cab from ${from.name}. Accept within 2 minutes.`, url: '/', always: true }
+      : { title: free ? 'New carpool rider' : 'New booking', body: `${seats} seat(s) booked from ${from.name}.${free ? ' Free carpool.' : ''}`, url: '/', always: true }
   );
   const view = await presentBooking(booking, { withLive: true });
+  notifyUser(
+    user._id,
+    'booking:confirmed',
+    { bookingId: String(booking._id) },
+    drop
+      ? { title: 'Waiting for the driver', body: 'Your drop request was sent. The driver has 2 minutes to accept. You are not charged unless they accept.', url: '/activity', always: true }
+      : { title: free ? 'Carpool seat confirmed' : 'Seat confirmed', body: `Your trip code is ${view.code}. ${view.from.name} to ${view.to.name}. Show the code to your driver.`, url: '/activity', always: true }
+  );
   emailUser(user._id, {
     subject: `Seat booked: ${view.from.name} to ${view.to.name}`,
     heading: drop ? 'Your cab is booked' : 'Your seat is booked',
@@ -340,10 +367,11 @@ const invalidState = (b) => new AppError(409, `Booking is ${b.status}`, 'INVALID
 
 export async function pickup(driver, bookingId, code) {
   const b = await driverBooking(driver, bookingId);
+  if (b.needsAccept) throw new AppError(409, 'Accept this drop request first.', 'ACCEPT_FIRST');
   if (b.code !== code) throw new AppError(400, 'Wrong trip code', 'WRONG_CODE');
   const updated = await transition(bookingId, ['confirmed', 'arriving'], 'picked_up', { pickedUpAt: new Date() });
   if (!updated) throw invalidState(b);
-  notifyUser(updated.passengerId, 'booking:status', { bookingId: String(updated._id), status: 'picked_up' });
+  notifyUser(updated.passengerId, 'booking:status', { bookingId: String(updated._id), status: 'picked_up' }, { title: 'Trip started', body: 'You are on your way. Enjoy the ride.', url: '/activity', always: true });
   return { id: String(updated._id), status: updated.status };
 }
 
@@ -377,7 +405,7 @@ export async function complete(driver, bookingId, paymentConfirmed) {
     updated.passengerId,
     'booking:status',
     { bookingId: String(updated._id), status: 'completed' },
-    { title: 'Trip complete', body: 'How was your ride? Rate your driver.' }
+    { title: 'Trip complete', body: 'How was your ride? Rate your driver.', url: '/activity', always: true }
   );
   return { id: String(updated._id), status: updated.status };
 }
@@ -413,7 +441,7 @@ export async function markDriverArrived(driver, bookingId) {
     const updated = await Booking.findOneAndUpdate({ _id: b._id, driverArrivedAt: null }, { $set: { driverArrivedAt: new Date() } }, { new: true });
     if (updated) {
       notifyUser(updated.passengerId, 'booking:status', { bookingId: String(updated._id), status: updated.status, driverArrived: true },
-        { title: 'Your driver has arrived', body: 'Your cab is at the stop. Please come now.', sms: true });
+        { title: 'Your driver has arrived', body: 'Your cab is at the stop. Please come now.', sms: true, url: '/activity', always: true });
       return { arrivedAt: updated.driverArrivedAt, noShowAllowedAt: noShowAllowedAt(updated) };
     }
   }
@@ -452,6 +480,48 @@ export async function noShow(driver, bookingId) {
   return { id: String(updated._id), status: updated.status };
 }
 
+/** The driver accepts a drop request. The rider is told and the booking carries on as normal. */
+export async function acceptDrop(driver, bookingId) {
+  const b = await driverBooking(driver, bookingId);
+  const updated = await Booking.findOneAndUpdate(
+    { _id: bookingId, needsAccept: true, status: { $in: ['confirmed', 'arriving'] }, active: true },
+    { $set: { needsAccept: false, confirmedAt: new Date() } },
+    { new: true }
+  );
+  if (!updated) throw new AppError(409, b.needsAccept === false ? 'Already accepted' : `Booking is ${b.status}`, 'INVALID_STATE');
+  notifyUser(updated.passengerId, 'booking:status', { bookingId: String(updated._id), status: updated.status, accepted: true },
+    { title: 'Drop accepted', body: 'Your driver accepted. The whole cab is yours. Show your trip code at pick-up.', url: '/activity', always: true });
+  return { id: String(updated._id), status: updated.status, needsAccept: false };
+}
+
+/** The driver declines a drop request (or nobody answered in time): no charge, the money held goes back, the seats open again. */
+async function rejectDrop(bookingId, by, reason, driver) {
+  const updated = await transition(bookingId, ['confirmed', 'arriving'], 'cancelled', {
+    cancelledBy: by, cancelReason: reason, cancelledAt: new Date(), cancelFeeKobo: 0, needsAccept: false,
+  });
+  if (!updated) return null;
+  await releaseSeats(updated.sessionId, updated.seats);
+  await settleBookingDoc('ride', updated);
+  notifyUser(updated.passengerId, 'booking:status', { bookingId: String(updated._id), status: 'cancelled', cancelledBy: by },
+    { title: by === 'system' ? 'Drop request expired' : 'Drop declined', body: `${by === 'system' ? 'The driver did not answer in time.' : 'The driver could not take your drop.'} You have not been charged. Please book another cab.`, url: '/activity', always: true, sms: true });
+  return updated;
+}
+
+export async function declineDrop(driver, bookingId) {
+  const b = await driverBooking(driver, bookingId);
+  if (!b.needsAccept) throw invalidState(b);
+  const updated = await rejectDrop(bookingId, 'driver', 'The driver declined the drop request', driver);
+  if (!updated) throw invalidState(b);
+  return { id: String(updated._id), status: updated.status };
+}
+
+/** Called by the 30-second job: drop requests nobody accepted in time are cancelled and refunded. */
+export async function expireUnacceptedDrops() {
+  const stale = await Booking.find({ needsAccept: true, active: true, acceptBy: { $lt: new Date() } }).limit(50).lean();
+  for (const b of stale) await rejectDrop(b._id, 'system', 'The driver did not accept in time').catch(() => {});
+  return stale.length;
+}
+
 const DRIVER_CANCEL_REASONS = {
   cant_reach: "I can't reach the stop",
   vehicle_problem: 'Vehicle problem',
@@ -488,7 +558,7 @@ export async function cancelByDriver(driver, bookingId, reasonCode = 'other') {
     updated.passengerId,
     'booking:status',
     { bookingId: String(updated._id), status: 'cancelled', cancelledBy: 'driver' },
-    { title: 'Your driver cancelled', body: 'Sorry about that. You have not been charged. Open the app to find another cab.', sms: true, email: true }
+    { title: 'Your driver cancelled', body: 'Sorry about that. You have not been charged. Open the app to find another cab.', sms: true, email: true, url: '/activity', always: true }
   );
   emailUser(updated.passengerId, {
     subject: 'Your driver cancelled your FoloRide booking',

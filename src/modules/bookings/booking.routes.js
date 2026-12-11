@@ -28,6 +28,9 @@ driverBookingRouter.post('/:id/pickup', validate(idParams, 'params'), validate(p
 driverBookingRouter.post('/:id/complete', validate(idParams, 'params'), validate(completeSchema), c.driverComplete);
 driverBookingRouter.post('/:id/rate-rider', validate(idParams, 'params'), validate(ratingSchema), c.driverRateRider);
 driverBookingRouter.post('/:id/cancel', validate(idParams, 'params'), validate(driverCancelSchema), c.driverCancel);
+driverBookingRouter.post('/:id/accept', validate(idParams, 'params'), c.driverAccept);
+driverBookingRouter.post('/:id/decline', validate(idParams, 'params'), c.driverDecline);
+driverBookingRouter.post('/:id/arrived', validate(idParams, 'params'), c.driverArrived);
 driverBookingRouter.post('/:id/no-show', validate(idParams, 'params'), c.driverNoShow);
 
 export const shareRouter = Router();

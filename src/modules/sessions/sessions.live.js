@@ -72,6 +72,8 @@ async function processArrivals(session) {
           title: 'Your cab is almost there',
           body: 'Your FoloRide cab is about 2 minutes away. Get ready at your stop.',
           sms: true,
+          url: '/activity',
+          always: true,
         }
       );
     }

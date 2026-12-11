@@ -1,3 +1,5 @@
+import { env } from '../../config/env.js';
+import { User } from '../users/user.model.js';
 import { vehicleKind } from '../drivers/vehicle.model.js';
 import { DriverSession } from './session.model.js';
 import { Booking } from '../bookings/booking.model.js';
@@ -48,8 +50,17 @@ export async function endActiveSession(driverId, reason = 'The driver went offli
   return session;
 }
 
-export async function startSession(driver, { routeId, lat, lng, seats, allowDrop }) {
+export async function startSession(driver, { routeId, lat, lng, seats, allowDrop, mode = 'ride' }) {
   await assertCanGoOnline(driver.userId);
+  let orgId;
+  if (mode === 'carpool') {
+    // Free staff carpool: only a verified member of an organisation can offer it, and only that organisation's staff can ride.
+    const u = await User.findById(driver.userId).select('organization').lean();
+    if (!u?.organization?.orgId || !u.organization.verified) {
+      throw new AppError(403, 'Free carpool is for verified staff of an organisation. Join yours in the Carpool tab first, or go online for Ride or Drop.', 'CARPOOL_NEEDS_ORG');
+    }
+    orgId = u.organization.orgId;
+  }
   if (driver.cancelLockedUntil && new Date(driver.cancelLockedUntil) > new Date()) {
     const left = Math.ceil((new Date(driver.cancelLockedUntil) - Date.now()) / 3600000);
     throw new AppError(403, `You cancelled too many bookings, so going online is paused for about ${left} more hour${left === 1 ? '' : 's'}. Contact support if this is a mistake.`, 'CANCEL_LOCK');
@@ -69,7 +80,9 @@ export async function startSession(driver, { routeId, lat, lng, seats, allowDrop
     seatsTotal: total,
     seatsFree: total,
     seatsCapacity: capacity,
-    allowDrop: allowDrop !== false,
+    mode,
+    ...(orgId && { orgId }),
+    allowDrop: mode === 'carpool' ? false : mode === 'drop' ? true : allowDrop !== false,
     lastSeen: new Date(),
     ...(hasLocation && { lastLocation: { type: 'Point', coordinates: [lng, lat] } }),
   });
@@ -109,7 +122,7 @@ export async function setSeats(driver, sessionId, { seatsFree, delta }) {
   return session;
 }
 
-export async function listLiveCabs(routeId, stopId, toStopId) {
+export async function listLiveCabs(routeId, stopId, toStopId, viewerOrgId = null) {
   const g = await getRouteGeometry(routeId);
   const stop = g.stops.find((s) => s.stopId === stopId);
   if (!stop) throw new AppError(400, 'Stop is not on this route', 'INVALID_STOPS');
@@ -140,6 +153,8 @@ export async function listLiveCabs(routeId, stopId, toStopId) {
   const cabs = [];
   let passed = 0; // live cabs on this route that are already past the pick-up stop
   for (const s of sessions) {
+    // Free carpool cabs are only shown to verified staff of the same organisation.
+    if (s.mode === 'carpool' && (!viewerOrgId || String(s.orgId) !== String(viewerOrgId))) continue;
     const pos = getLivePosition(s);
     if (!pos) continue;
     const hit = project(g.path, pos);
@@ -164,10 +179,13 @@ export async function listLiveCabs(routeId, stopId, toStopId) {
         ? { plate: s.vehicleId.plate, make: s.vehicleId.make, model: s.vehicleId.model, colour: s.vehicleId.colour, kind: vehicleKind(s.vehicleId), seatCapacity: s.vehicleId.seatCapacity }
         : null,
       tier: seatTier(s.seatsTotal, s.seatsCapacity),
+      mode: s.mode || 'ride',
+      free: s.mode === 'carpool',
+      dropOnly: s.mode === 'drop',
       baseFare: fare,
-      fare: tierFare(fare, s.seatsTotal, s.seatsCapacity),
+      fare: s.mode === 'carpool' ? 0 : tierFare(fare, s.seatsTotal, s.seatsCapacity),
       // Whole-cab booking: only while the driver allows it and nobody has a seat yet.
-      drop: s.allowDrop !== false && s.seatsFree === s.seatsTotal && fare != null ? { fare: dropFare(fare, s.seatsTotal, s.seatsCapacity), seats: s.seatsTotal } : null,
+      drop: s.mode !== 'carpool' && s.allowDrop !== false && s.seatsFree === s.seatsTotal && fare != null ? { fare: dropFare(fare, s.seatsTotal, s.seatsCapacity), seats: s.seatsTotal } : null,
     });
   }
   cabs.sort((a, b) => a.etaSeconds - b.etaSeconds);
@@ -191,9 +209,14 @@ export async function listSessionBookings(driver, sessionId) {
     .lean();
   return bookings.map((b) => ({
     atStop: Boolean(b.atStopAt),
+    arrivedAt: b.driverArrivedAt || null,
+    noShowAllowedAt: b.driverArrivedAt ? new Date(new Date(b.driverArrivedAt).getTime() + env.NOSHOW_WAIT_MINUTES * 60000 * (b.atStopAt ? 2 : 1)) : null,
     id: String(b._id),
     status: b.status,
     kind: b.kind || 'seat',
+    free: Boolean(b.free),
+    needsAccept: Boolean(b.needsAccept),
+    acceptBy: b.acceptBy || null,
     seats: b.seats,
     fare: b.fare,
     paymentMethod: b.paymentMethod,

@@ -18,6 +18,9 @@ import { toPublicCab } from '../sessions/publicCab.js';
 import { listMapCabs } from '../sessions/liveCabs.js';
 import { recordInterest } from '../demand/demand.service.js'; // FEATURE: DRIVER DEMAND ALERTS
 
+// The organisation of a verified staff member, so free carpool cabs of their organisation are visible to them.
+const viewerOrg = (req) => (req.user?.organization?.verified ? req.user.organization.orgId : null);
+
 const point = (lat, lng) => ({ type: 'Point', coordinates: [lng, lat] });
 
 export const publicList = asyncHandler(async (_req, res) => {
@@ -43,13 +46,13 @@ export const publicCabs = asyncHandler(async (req, res) => {
   // Automatic refreshes (auto=1) are ignored so a forgotten open screen does not count as waiting.
   if (req.user?.role === 'passenger' && !req.query.auto) recordInterest(req.user._id, req.params.id, req.query.stopId);
   // <<< FEATURE: DRIVER DEMAND ALERTS (end)
-  const cabs = await listLiveCabs(req.params.id, req.query.stopId, req.query.toStopId);
+  const cabs = await listLiveCabs(req.params.id, req.query.stopId, req.query.toStopId, viewerOrg(req));
   // Visitors see seats, fare and a rough ETA, but not who is driving, the plate or the exact position.
   res.json({ cabs: req.user ? cabs : cabs.map(toPublicCab), signedIn: Boolean(req.user), passed: cabs.passed || 0 });
 });
 
-export const liveCabs = asyncHandler(async (_req, res) => {
-  res.json({ cabs: await listMapCabs() });
+export const liveCabs = asyncHandler(async (req, res) => {
+  res.json({ cabs: await listMapCabs(viewerOrg(req)) });
 });
 
 export const adminListStops = asyncHandler(async (_req, res) => {

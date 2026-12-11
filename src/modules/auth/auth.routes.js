@@ -2,9 +2,13 @@ import { Router } from 'express';
 import { validate } from '../../middleware/validate.js';
 import { otpLimiter } from '../../middleware/rateLimit.js';
 import { requestOtpSchema, requestEmailOtpSchema, verifyEmailOtpSchema, verifyOtpSchema, refreshSchema, socialSchema, socialPhoneSchema } from './auth.schema.js';
+import adminAuthRouter from '../adminauth/adminauth.routes.js';
+import { publicAppealRouter } from '../adminops/appeals.js';
 import { requestOtp, requestEmailOtp, verifyEmailOtp, verifyOtp, refresh, logout, social, socialPhone } from './auth.controller.js';
 
 const router = Router();
+router.use('/admin', adminAuthRouter);
+router.use('/appeal', publicAppealRouter);
 router.post('/request-otp', otpLimiter, validate(requestOtpSchema), requestOtp);
 router.post('/request-email-otp', otpLimiter, validate(requestEmailOtpSchema), requestEmailOtp);
 router.post('/verify-email-otp', otpLimiter, validate(verifyEmailOtpSchema), verifyEmailOtp);

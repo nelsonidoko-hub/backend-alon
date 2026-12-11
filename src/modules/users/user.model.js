@@ -5,6 +5,16 @@ const userSchema = new mongoose.Schema(
     phone: { type: String }, // optional: people can sign up with just an email. Unique when present (see index below)
     name: { type: String, trim: true, maxlength: 80 },
     email: { type: String, trim: true, lowercase: true, maxlength: 120 },
+    // Set when an admin blocks the account, shown to staff and in the text the person gets.
+    blockReason: { type: String, maxlength: 200 },
+    blockedAt: Date,
+    blockedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // Admin accounts only. Empty staffRole means a full admin.
+    staffRole: { type: String, enum: ['super', 'support', 'finance', 'safety'] },
+    passwordHash: { type: String, select: false },
+    passwordChangedAt: Date,
+    failedLogins: { type: Number, default: 0 },
+    lockedUntil: Date,
     googleId: { type: String, index: { unique: true, sparse: true } },
     facebookId: { type: String, index: { unique: true, sparse: true } },
     role: { type: String, enum: ['passenger', 'driver', 'admin'], default: 'passenger' },
@@ -22,18 +32,7 @@ const userSchema = new mongoose.Schema(
       staffId: { type: String, trim: true, maxlength: 40 },
       verified: { type: Boolean, default: false },
     },
-    notificationPrefs: {
-      sms: { type: Boolean, default: true },
-      whatsapp: { type: Boolean, default: false },
-      email: { type: Boolean, default: true },
-      push: { type: Boolean, default: true },
-      categories: { type: Object, default: undefined },
-    },
-    fcmTokens: {
-      type: [{ _id: false, token: String, platform: String, updatedAt: { type: Date, default: Date.now } }],
-      default: [],
-      select: false,
-    },
+    notificationPrefs: { sms: { type: Boolean, default: true }, whatsapp: { type: Boolean, default: false } },
     pushSubscriptions: {
       type: [{ _id: false, endpoint: String, keys: { p256dh: String, auth: String } }],
       default: [],
@@ -47,7 +46,6 @@ userSchema.set('toJSON', {
   transform: (_doc, ret) => {
     delete ret.__v;
     delete ret.pushSubscriptions;
-    delete ret.fcmTokens;
     return ret;
   },
 });
