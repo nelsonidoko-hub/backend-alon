@@ -12,6 +12,7 @@ import {
   generateFares,
   previewFares,
   clearRouteCache,
+  assertRouteVisible,
 } from './routes.service.js';
 import { listLiveCabs } from '../sessions/sessions.service.js';
 import { toPublicCab } from '../sessions/publicCab.js';
@@ -23,16 +24,17 @@ const viewerOrg = (req) => (req.user?.organization?.verified ? req.user.organiza
 
 const point = (lat, lng) => ({ type: 'Point', coordinates: [lng, lat] });
 
-export const publicList = asyncHandler(async (_req, res) => {
-  res.json({ routes: await listRoutes() });
+export const publicList = asyncHandler(async (req, res) => {
+  res.json({ routes: await listRoutes(req.user) });
 });
 
 export const publicDetail = asyncHandler(async (req, res) => {
+  await assertRouteVisible(req.params.id, req.user);
   res.json({ route: await getRouteDetail(req.params.id) });
 });
 
 export const publicFare = asyncHandler(async (req, res) => {
-  const g = await getRouteGeometry(req.params.id);
+  const g = await assertRouteVisible(req.params.id, req.user);
   const from = g.stops.find((s) => s.stopId === req.query.from);
   const to = g.stops.find((s) => s.stopId === req.query.to);
   if (!from || !to || from.order >= to.order) {
@@ -42,6 +44,7 @@ export const publicFare = asyncHandler(async (req, res) => {
 });
 
 export const publicCabs = asyncHandler(async (req, res) => {
+  await assertRouteVisible(req.params.id, req.user);
   // >>> FEATURE: DRIVER DEMAND ALERTS (start). Remembers that this rider looked for a cab at this stop.
   // Automatic refreshes (auto=1) are ignored so a forgotten open screen does not count as waiting.
   if (req.user?.role === 'passenger' && !req.query.auto) recordInterest(req.user._id, req.params.id, req.query.stopId);
@@ -52,7 +55,7 @@ export const publicCabs = asyncHandler(async (req, res) => {
 });
 
 export const liveCabs = asyncHandler(async (req, res) => {
-  res.json({ cabs: await listMapCabs(viewerOrg(req)) });
+  res.json({ cabs: await listMapCabs(viewerOrg(req), req.user) });
 });
 
 export const adminListStops = asyncHandler(async (_req, res) => {
@@ -90,11 +93,12 @@ export const adminListRoutes = asyncHandler(async (_req, res) => {
 });
 
 export const adminCreateRoute = asyncHandler(async (req, res) => {
-  const { name, stopIds, path, active } = req.body;
+  const { name, stopIds, path, active, orgId } = req.body;
   await checkStops(stopIds);
   const route = await Route.create({
     name,
     active,
+    ...(orgId && { orgId }),
     stops: stopIds.map((stopId, i) => ({ stopId, order: i + 1 })),
     ...(path && { path: { type: 'LineString', coordinates: path } }),
   });
@@ -102,7 +106,7 @@ export const adminCreateRoute = asyncHandler(async (req, res) => {
 });
 
 export const adminUpdateRoute = asyncHandler(async (req, res) => {
-  const { name, stopIds, path, active } = req.body;
+  const { name, stopIds, path, active, orgId } = req.body;
   const patch = {};
   if (name !== undefined) patch.name = name;
   if (active !== undefined) patch.active = active;
@@ -111,6 +115,7 @@ export const adminUpdateRoute = asyncHandler(async (req, res) => {
     await checkStops(stopIds);
     patch.stops = stopIds.map((stopId, i) => ({ stopId, order: i + 1 }));
   }
+  if (orgId !== undefined) patch.orgId = orgId || null;
   const route = await Route.findByIdAndUpdate(req.params.id, { $set: patch }, { new: true });
   if (!route) throw new AppError(404, 'Route not found', 'NOT_FOUND');
   clearRouteCache();

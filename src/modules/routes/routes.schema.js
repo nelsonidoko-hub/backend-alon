@@ -16,6 +16,7 @@ export const routeSchema = z.object({
   stopIds: z.array(objectId).min(2),
   path: pathSchema.optional(),
   active: z.boolean().optional(),
+  orgId: objectId.nullable().optional(),
 });
 export const routeUpdateSchema = routeSchema.partial();
 

@@ -40,14 +40,16 @@ export async function getRouteGeometry(routeId, { activeOnly = true } = {}) {
   const path = buildPath(points);
   for (const s of stops) s.distAlong = project(path, s.location).distAlong;
 
-  const value = { route: { id: String(route._id), name: route.name, active: route.active }, stops, path };
+  const value = { route: { id: String(route._id), name: route.name, active: route.active, orgId: route.orgId ? String(route.orgId) : null }, stops, path };
   cache.set(key, { value, expires: Date.now() + CACHE_TTL_MS });
   return value;
 }
 
-export async function listRoutes() {
-  const routes = await Route.find({ active: true }).select('name stops').sort('name').lean();
-  return routes.map((r) => ({ id: String(r._id), name: r.name, stopCount: r.stops.length }));
+export async function listRoutes(viewer = null) {
+  const routes = await Route.find({ active: true }).select('name stops orgId').sort('name').lean();
+  return routes
+    .filter((r) => canSeeRoute(r, viewer))
+    .map((r) => ({ id: String(r._id), name: r.name, stopCount: r.stops.length, private: Boolean(r.orgId) }));
 }
 
 export async function getRouteDetail(routeId) {
@@ -114,4 +116,19 @@ export async function generateFares(routeId, base, perStop, opts = {}) {
   }));
   if (ops.length) await Fare.bulkWrite(ops);
   return ops.length;
+}
+
+// A route with an orgId is private. Its staff, drivers and admins can see it; nobody else can.
+export function canSeeRoute(route, viewer) {
+  if (!route.orgId) return true;
+  if (!viewer) return false;
+  if (viewer.role === 'driver' || viewer.role === 'admin') return true;
+  return Boolean(viewer.organization?.verified) && String(viewer.organization.orgId) === String(route.orgId);
+}
+
+// Same as getRouteGeometry, but answers "not found" if this viewer may not see the route.
+export async function assertRouteVisible(routeId, viewer) {
+  const g = await getRouteGeometry(routeId);
+  if (!canSeeRoute(g.route, viewer)) throw new AppError(404, 'Route not found', 'ROUTE_NOT_FOUND');
+  return g;
 }

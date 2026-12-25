@@ -15,6 +15,7 @@ const routeSchema = new mongoose.Schema(
       coordinates: { type: [[Number]], default: undefined },
     },
     active: { type: Boolean, default: true },
+    orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization' }, // set = this route is private to that organisation
   },
   { timestamps: true }
 );
