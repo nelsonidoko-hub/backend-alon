@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Router } from 'express';
+import { authenticate, requireRole } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { AppError } from '../../utils/AppError.js';
@@ -65,6 +66,16 @@ export async function resolvePin(orgId, { lat: la, lng: ln, pointId }) {
   if (!Number.isFinite(la) || !Number.isFinite(ln)) throw new AppError(400, 'Choose your pick-up place on the map', 'PIN_REQUIRED');
   return { lat: la, lng: ln, label: undefined };
 }
+
+// ---------- Rider side ----------
+// The rider app asks for the meeting points of the rider's own organisation, nearest first when it sends lat and lng.
+// Mounted by itself at /commute/points (see apply-points-patch.mjs), so it does not depend on how commute.routes.js is written.
+export const riderPointsRouter = Router();
+riderPointsRouter.get('/', authenticate, requireRole('passenger', 'driver'), asyncHandler(async (req, res) => {
+  const la = Number(req.query.lat);
+  const ln = Number(req.query.lng);
+  res.json({ points: await listPoints(req.user, { lat: Number.isFinite(la) ? la : undefined, lng: Number.isFinite(ln) ? ln : undefined }) });
+}));
 
 // ---------- Admin ----------
 const pointBody = z.object({ orgId: objectId, name: z.string().trim().min(2).max(80), lat, lng });
