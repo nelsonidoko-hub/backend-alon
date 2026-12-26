@@ -3,6 +3,8 @@ import { logger, logOnce } from '../utils/logger.js';
 import { markStaleSessions, closeAbandonedSessions } from '../modules/sessions/sessions.service.js';
 import { expireStaleBookings, autoCompleteStaleTrips, expireUnacceptedDrops } from '../modules/bookings/bookings.service.js';
 import { reconcileSettlements, reconcileCashCommissions } from '../modules/wallet/wallet.service.js';
+import { expireTaxiTrips, autoCompleteStaleTaxiTrips } from '../modules/taxi/taxi.service.js';
+import { TRIP_MAX_MS } from '../config/constants.js';
 import {
   sendCommuteReminders,
   expireCommuteTrips,
@@ -19,6 +21,8 @@ export function startJobs() {
     try {
       await markStaleSessions();
       await expireUnacceptedDrops();
+      await expireTaxiTrips();
+      await autoCompleteStaleTaxiTrips(TRIP_MAX_MS);
       await expireStaleBookings();
       await autoCompleteStaleTrips();
       await sendCommuteReminders();

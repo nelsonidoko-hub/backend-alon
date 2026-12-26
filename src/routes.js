@@ -19,6 +19,7 @@ import { whatsappEnabled } from './modules/whatsapp/whatsapp.client.js';
 import { env } from './config/env.js';
 import { notificationRouter } from './modules/notifications/notification.routes.js';
 import { organizationRouter } from './modules/organizations/organization.routes.js';
+import { taxiRiderRouter } from './modules/taxi/taxi.routes.js';
 
 const router = Router();
 router.use('/auth', authRoutes);
@@ -26,6 +27,7 @@ router.use('/me', userRoutes);
 router.use('/routes', routeCatalogRoutes);
 router.use('/driver', driverRoutes);
 router.use('/bookings', passengerRouter);
+router.use('/taxi', taxiRiderRouter);
 router.use('/share', shareRouter);
 router.use('/sos', sosRouter);
 router.use('/complaints', complaintRouter);

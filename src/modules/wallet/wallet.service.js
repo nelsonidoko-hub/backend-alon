@@ -6,6 +6,7 @@ import { Booking } from '../bookings/booking.model.js';
 import { Driver } from '../drivers/driver.model.js';
 import { commissionFor } from '../drivers/trial.js';
 import { CommuteBooking } from '../commute/commute.models.js';
+import { TaxiTrip } from '../taxi/taxi.model.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { paystack, paymentsEnabled, PaystackError } from './paystack.service.js';
 import { env, riderUrl, driverUrl } from '../../config/env.js';
@@ -244,7 +245,7 @@ export async function settleBookingDoc(kind, b) {
       commissionPercent: await commissionFor(kind, doc.driverUserId),
       reason: doc.status,
     });
-    await (kind === 'ride' ? Booking : CommuteBooking).updateOne({ _id: doc._id }, { $set: { settledAt: new Date() } });
+    await (kind === 'taxi' ? TaxiTrip : kind === 'ride' ? Booking : CommuteBooking).updateOne({ _id: doc._id }, { $set: { settledAt: new Date() } });
     if (r && !r.duplicate && r.earning > 0) notifyUser(doc.driverUserId, 'wallet:updated', { reason: 'earning', amount: r.earning });
     if (r && !r.duplicate) notifyUser(doc.passengerId, 'wallet:updated', { reason: doc.status });
     return r;

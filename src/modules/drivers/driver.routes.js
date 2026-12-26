@@ -7,6 +7,7 @@ import { applySchema, rejectSchema, driverListQuerySchema } from './driver.schem
 import sessionRoutes from '../sessions/session.routes.js';
 import { driverBookingRouter } from '../bookings/booking.routes.js';
 import * as c from './driver.controller.js';
+import { taxiDriverRouter } from '../taxi/taxi.routes.js';
 
 const router = Router();
 router.use(authenticate, requireRole('driver'));
@@ -17,6 +18,7 @@ router.get('/earnings', c.earnings);
 router.get('/trips/recent', c.recentTrips);
 router.use('/sessions', sessionRoutes);
 router.use('/bookings', driverBookingRouter);
+router.use('/taxi', taxiDriverRouter);
 
 export default router;
 

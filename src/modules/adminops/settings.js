@@ -6,6 +6,11 @@ import { env } from '../../config/env.js';
 export const SETTING_DEFS = {
   commissionPercent: { label: 'Commission on rides (%)', min: 0, max: 50, help: 'Taken from the fare of each completed ride.' },
   driverTrialDays: { label: 'Driver commission-free trial (days)', min: 0, max: 365, help: 'Counted from the day the driver was approved. During the trial no commission is taken on rides.' },
+  dropBaseFare: { label: 'Drop: starting fare (N)', min: 0, max: 100000, help: 'Charged before distance. Used for free-destination Drops.' },
+  dropPerKm: { label: 'Drop: price per km (N)', min: 0, max: 5000, help: 'Added for every kilometre of the trip.' },
+  dropMinFare: { label: 'Drop: minimum fare (N)', min: 0, max: 100000, help: 'A Drop is never suggested for less than this.' },
+  dropBandLowPercent: { label: 'Drop: lowest price allowed (% of suggested)', min: 30, max: 100, help: 'Riders and drivers cannot agree below this share of the suggested fare.' },
+  dropBandHighPercent: { label: 'Drop: highest price allowed (% of suggested)', min: 100, max: 400, help: 'Nobody can agree above this share of the suggested fare.' },
   commuteCommissionPercent: { label: 'Commission on staff carpool (%)', min: 0, max: 50, help: 'Usually 0 because carpool is free.' },
 };
 
@@ -33,7 +38,7 @@ export async function setSetting(key, value, adminId) {
 // The commission to take on one finished booking. Used by wallet.service.js.
 // Rides: 0 while the driver is inside their free trial, otherwise the commission setting.
 export async function commissionFor(kind, driverUserId) {
-  if (kind !== 'ride') return getSetting('commuteCommissionPercent', env.COMMUTE_COMMISSION_PERCENT);
+  if (kind !== 'ride' && kind !== 'taxi') return getSetting('commuteCommissionPercent', env.COMMUTE_COMMISSION_PERCENT);
   const trialDays = await getSetting('driverTrialDays', 60);
   if (trialDays > 0 && driverUserId) {
     const d = await Driver.findOne({ userId: driverUserId }).select('approvedAt').lean();
