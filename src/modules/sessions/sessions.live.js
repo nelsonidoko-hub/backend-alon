@@ -7,6 +7,7 @@ import { processDemandAlerts } from '../demand/demand.service.js'; // FEATURE: D
 import { emitToRoute, emitToSession } from '../../realtime/io.js';
 import { haversine } from '../../utils/geo.js';
 import { AppError } from '../../utils/AppError.js';
+import { recordPing } from '../monitor/monitor.service.js';
 import { logger } from '../../utils/logger.js';
 import { ARRIVING_METERS, CAB_FRESH_MS, LOCATION_DB_WRITE_MS } from '../../config/constants.js';
 
@@ -114,6 +115,7 @@ export async function recordLocation({ sessionId, driverId, lat, lng, heading, s
       throw new AppError(404, 'Session not found', 'SESSION_NOT_FOUND');
     }
     entry.seatsFree = session.seatsFree;
+    recordPing({ kind: 'seat', driverId, refId: id, lat, lng, speed }); // trail for the admin monitor
     processArrivals(session).catch((err) => logger.error({ err }, 'processArrivals failed'));
     processRouteAlerts(session, { lat, lng, heading, speed }).catch((err) => logger.error({ err }, 'processRouteAlerts failed'));
     // >>> FEATURE: DRIVER DEMAND ALERTS (start). Turn off with DEMAND_ALERTS_ENABLED=false

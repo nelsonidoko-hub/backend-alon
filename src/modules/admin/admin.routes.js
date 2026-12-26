@@ -13,6 +13,7 @@ import { adminPointsRouter } from '../commute/points.js';
 import { adminWalletRouter } from '../wallet/wallet.routes.js';
 import { auditAdmin, auditRouter } from '../audit/audit.routes.js';
 import { adminOpsRouter } from '../adminops/adminops.routes.js';
+import { adminMonitorRouter } from '../monitor/monitor.routes.js';
 import { adminNotificationRouter } from '../notifications/notification.routes.js';
 import * as c from './admin.controller.js';
 
@@ -38,6 +39,7 @@ const statusSchema = z.object({ status: z.enum(['active', 'blocked']) });
 const router = Router();
 router.use(authenticate, requireRole('admin'), auditAdmin);
 router.use('/ops', adminOpsRouter);
+router.use('/monitor', adminMonitorRouter);
 router.use('/audit', auditRouter);
 router.use('/stops', adminStopsRouter);
 router.use('/routes', adminRoutesRouter);

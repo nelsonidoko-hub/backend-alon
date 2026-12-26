@@ -24,6 +24,9 @@ const driverSchema = new mongoose.Schema(
     approvedAt: Date,
     // Entered by staff when they check the licence. Drivers with a licence expiring within 30 days trigger an alert.
     licenceExpiry: Date,
+    // Set when a driver cancels too many bookings in a day. They cannot go online until then.
+    cancelLockedUntil: Date,
+    cancelledTrips: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

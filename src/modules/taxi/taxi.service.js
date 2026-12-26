@@ -11,6 +11,7 @@ import { toKobo, holdFunds, releaseHold, settleBookingDoc, chargeCashCommission,
 import { fileUrl } from '../uploads/storage.service.js';
 import { haversine } from '../../utils/geo.js';
 import { AppError } from '../../utils/AppError.js';
+import { recordPing } from '../monitor/monitor.service.js';
 import { LATE_CANCEL_FEE_NAIRA, CAB_STALE_MS } from '../../config/constants.js';
 
 const SEARCH_MS = 5 * 60 * 1000; // how long a request stays open for drivers
@@ -154,6 +155,7 @@ export async function ping(driver, { lat, lng }) {
     { new: true },
   );
   if (!p) throw new AppError(409, 'You are offline for Drops', 'OFFLINE');
+  recordPing({ kind: 'taxi', userId: driver.userId, refId: driver._id, lat, lng }); // trail for the admin monitor
   return { ok: true };
 }
 
