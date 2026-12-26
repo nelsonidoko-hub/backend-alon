@@ -242,7 +242,7 @@ export async function settleBookingDoc(kind, b) {
       driverUserId: doc.driverUserId,
       heldKobo: doc.heldKobo,
       chargeKobo: charge,
-      commissionPercent: await commissionFor(kind, doc.driverUserId),
+      commissionPercent: await adminCommissionFor(kind, doc.driverUserId),
       reason: doc.status,
     });
     await (kind === 'taxi' ? TaxiTrip : kind === 'ride' ? Booking : CommuteBooking).updateOne({ _id: doc._id }, { $set: { settledAt: new Date() } });
@@ -262,7 +262,9 @@ export async function reconcileSettlements() {
   const commutes = await CommuteBooking.find({ ...base, status: { $in: ['completed', 'cancelled', 'no_show'] } }).limit(50);
   for (const b of rides) await settleBookingDoc('ride', b);
   for (const b of commutes) await settleBookingDoc('commute', b);
-  return rides.length + commutes.length;
+  const taxis = await TaxiTrip.find({ ...base, status: { $in: ['completed', 'cancelled', 'expired'] } }).limit(50);
+  for (const b of taxis) await settleBookingDoc('taxi', b);
+  return rides.length + commutes.length + taxis.length;
 }
 
 /* ---------- bank accounts ---------- */
@@ -476,7 +478,9 @@ export async function reconcileCashCommissions() {
   const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
   const rows = await Booking.find({ status: 'completed', paymentMethod: { $ne: 'wallet' }, completedAt: { $gte: since } }).limit(200);
   for (const b of rows) await chargeCashCommission(b);
-  return rows.length;
+  const taxis = await TaxiTrip.find({ status: 'completed', paymentMethod: { $ne: 'wallet' }, completedAt: { $gte: since } }).limit(200);
+  for (const b of taxis) await chargeCashCommission(b);
+  return rows.length + taxis.length;
 }
 
 export async function assertCanGoOnline(userId) {
