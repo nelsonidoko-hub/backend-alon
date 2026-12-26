@@ -13,6 +13,8 @@ import {
   previewFares,
   clearRouteCache,
   assertRouteVisible,
+  searchPickupStops,
+  destinationsFrom,
 } from './routes.service.js';
 import { listLiveCabs } from '../sessions/sessions.service.js';
 import { toPublicCab } from '../sessions/publicCab.js';
@@ -26,6 +28,16 @@ const point = (lat, lng) => ({ type: 'Point', coordinates: [lng, lat] });
 
 export const publicList = asyncHandler(async (req, res) => {
   res.json({ routes: await listRoutes(req.user) });
+});
+
+// Pickup-first: type a place (or send your position) to find stops, then see everywhere you can go from one.
+export const pickupStops = asyncHandler(async (req, res) => {
+  const num = (v) => (v === undefined || v === '' ? NaN : Number(v));
+  res.json({ stops: await searchPickupStops({ q: String(req.query.q || '').slice(0, 60), lat: num(req.query.lat), lng: num(req.query.lng) }, req.user) });
+});
+
+export const pickupDestinations = asyncHandler(async (req, res) => {
+  res.json(await destinationsFrom(req.params.id, req.user, viewerOrg(req)));
 });
 
 export const publicDetail = asyncHandler(async (req, res) => {

@@ -22,6 +22,8 @@ publicRouter.use(optionalAuthenticate);
 publicRouter.get('/', c.publicList);
 // Must stay above '/:id' so "live" is not read as a route id.
 publicRouter.get('/live/cabs', c.liveCabs);
+publicRouter.get('/pickup/stops', c.pickupStops);
+publicRouter.get('/pickup/:id/destinations', validate(idParams, 'params'), c.pickupDestinations);
 publicRouter.get('/:id', validate(idParams, 'params'), c.publicDetail);
 publicRouter.get('/:id/fare', validate(idParams, 'params'), validate(fareQuerySchema, 'query'), c.publicFare);
 publicRouter.get('/:id/cabs', validate(idParams, 'params'), validate(cabsQuerySchema, 'query'), c.publicCabs);

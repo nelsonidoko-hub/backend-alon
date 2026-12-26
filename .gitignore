@@ -2,3 +2,12 @@ node_modules
 .env
 *.log
 Readme.md
+apply-points-patch.mjs
+apply-signup-patch.mjs
+.env.example
+docker-compose.override.yml
+docker-compose.override.yml.example
+docker-compose.yml
+docker-compose.yml.example
+dockerfile
+.dockerignore
