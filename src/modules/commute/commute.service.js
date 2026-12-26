@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { CommuteSchedule, CommuteTrip, CommuteBooking } from './commute.models.js';
+import { resolvePin } from './points.js';
 import { Organization } from '../organizations/organization.model.js';
 import { Driver } from '../drivers/driver.model.js';
 import { notifyUser } from '../notifications/notifications.service.js';
@@ -207,8 +208,9 @@ function presentTrip(t, drivers, extra = {}) {
   };
 }
 
-export async function searchTrips(user, { direction, date, lat, lng }) {
+export async function searchTrips(user, { direction, date, lat, lng, pointId }) {
   const org = await requireOrg(user);
+  ({ lat, lng } = await resolvePin(org._id, { lat, lng, pointId }));
   const now = new Date();
   const from = date ? lagosDayFromString(date) : now;
   const to = date ? new Date(from.getTime() + DAY_MS) : new Date(now.getTime() + 2 * DAY_MS);
@@ -243,8 +245,12 @@ async function releaseCommuteSeat(tripId) {
   );
 }
 
-export async function bookTrip(user, { tripId, lat, lng, label, paymentMethod = 'cash' }) {
+export async function bookTrip(user, { tripId, lat, lng, pointId, label, paymentMethod = 'cash' }) {
   const org = await requireOrg(user);
+  const pin = await resolvePin(org._id, { lat, lng, pointId });
+  lat = pin.lat;
+  lng = pin.lng;
+  if (pin.label) label = pin.label;
   const trip = await CommuteTrip.findById(tripId).lean();
   if (!trip || String(trip.orgId) !== String(org._id)) throw new AppError(404, 'Trip not found', 'NOT_FOUND');
   if (String(trip.driverUserId) === String(user._id)) {

@@ -25,6 +25,7 @@ export const verifyOtpSchema = z.object({
   code: z.string().regex(/^\d{6}$/, 'Code must be 6 digits'),
   name: z.string().trim().min(2).max(80).optional(),
   role: z.enum(['passenger', 'driver']).optional(),
+  acceptTerms: z.boolean().optional(),
 });
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(20) });
@@ -39,4 +40,6 @@ export const socialPhoneSchema = z.object({
   signupToken: z.string().min(20).max(4000),
   phone,
   code: z.string().regex(/^\d{6}$/, 'Code must be 6 digits'),
+  name: z.string().trim().min(2).max(80).optional(),
+  acceptTerms: z.boolean().optional(),
 });

@@ -8,6 +8,7 @@ import {
   expireCommuteTrips,
   generateAllSchedules,
 } from '../modules/commute/commute.service.js';
+import { sendEveningReminders } from '../modules/commute/points.js';
 
 let running = false;
 
@@ -21,6 +22,7 @@ export function startJobs() {
       await expireStaleBookings();
       await autoCompleteStaleTrips();
       await sendCommuteReminders();
+      await sendEveningReminders();
       await expireCommuteTrips();
       await reconcileSettlements();
       await reconcileCashCommissions();

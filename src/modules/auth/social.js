@@ -22,7 +22,7 @@ export async function verifyGoogle(accessToken) {
   }
   const me = await getJson('https://www.googleapis.com/oauth2/v3/userinfo', { Authorization: `Bearer ${accessToken}` });
   if (!me.sub) throw new AppError(401, 'Sign-in could not be verified', 'SOCIAL_INVALID');
-  return { id: me.sub, name: me.name, email: me.email_verified ? me.email : undefined };
+  return { id: me.sub, name: me.name || [me.given_name, me.family_name].filter(Boolean).join(' ') || undefined, email: me.email_verified ? me.email : undefined };
 }
 
 export async function verifyFacebook(accessToken) {

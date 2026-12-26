@@ -23,6 +23,7 @@ import { whatsappSendOtp } from '../whatsapp/whatsapp.notify.js'; // FEATURE: WH
 import { Otp } from './otp.model.js';
 import { RefreshToken } from './refreshToken.model.js';
 import { verifyProvider } from './social.js';
+import { assertNewAccountDetails, consentFields } from './signup-rules.js';
 
 const MAX_ATTEMPTS = 5;
 const RESEND_AFTER_MS = 60 * 1000;
@@ -86,10 +87,10 @@ export async function requestEmailOtp({ email }) {
   if (user) {
     if (user.status === 'blocked') throw new AppError(403, 'Account blocked', 'BLOCKED');
   }
-  return mailCode(email);
+  return { ...(await mailCode(email)), isNew: !user };
 }
 
-export async function verifyEmailOtp({ email, code, name, role }) {
+export async function verifyEmailOtp({ email, code, name, role, acceptTerms }) {
   await consumeOtp(emailKey(email), code, { keep: true });
   let user = await User.findOne({ email });
   if (user) {
@@ -97,7 +98,8 @@ export async function verifyEmailOtp({ email, code, name, role }) {
     if (name && !user.name) user.name = name;
     await user.save();
   } else {
-    const data = { name, email, role: role === 'driver' ? 'driver' : 'passenger' };
+    assertNewAccountDetails({ name, acceptTerms });
+    const data = { name, email, role: role === 'driver' ? 'driver' : 'passenger', ...consentFields() };
     try {
       user = await User.create(data);
     } catch (err) {
@@ -165,7 +167,7 @@ export async function consumeOtp(phone, code, { keep = false } = {}) {
   return result;
 }
 
-export async function verifyOtp({ phone, code, name, role }) {
+export async function verifyOtp({ phone, code, name, role, acceptTerms }) {
   const { channel, email } = await consumeOtp(phone, code, { keep: true });
 
   let user = await User.findOne({ phone });
@@ -183,9 +185,11 @@ export async function verifyOtp({ phone, code, name, role }) {
     }
     await user.save();
   } else {
+    assertNewAccountDetails({ name, acceptTerms });
     user = await User.create({
       phone,
       name,
+      ...consentFields(),
       role: channel === 'email' ? 'passenger' : role || 'passenger',
       ...(channel === 'email' ? { email } : { phoneVerifiedAt: new Date() }),
     });
@@ -221,6 +225,7 @@ export async function socialLogin({ provider, token, role }) {
   const user = await User.findOne({ [idField(provider)]: who.id });
   if (user) {
     if (user.status === 'blocked') throw new AppError(403, 'Account blocked', 'BLOCKED');
+    if (!user.name && who.name) { user.name = who.name.slice(0, 80); await user.save(); }
     return { user, ...(await issueTokens(user)) };
   }
   // Not linked yet: hand back a short-lived pass that is only good for adding a phone number.
@@ -229,7 +234,7 @@ export async function socialLogin({ provider, token, role }) {
   return { needPhone: true, signupToken, name: who.name || '' };
 }
 
-export async function socialLinkPhone({ signupToken, phone, code }) {
+export async function socialLinkPhone({ signupToken, phone, code, name, acceptTerms }) {
   let claim;
   try {
     claim = jwt.verify(signupToken, env.OTP_SECRET);
@@ -251,9 +256,12 @@ export async function socialLinkPhone({ signupToken, phone, code }) {
     user.phoneVerifiedAt = user.phoneVerifiedAt || new Date();
     await user.save();
   } else {
+    const finalName = (claim.name || name || '').slice(0, 80);
+    assertNewAccountDetails({ name: finalName, acceptTerms });
     user = await User.create({
       phone,
-      name: claim.name?.slice(0, 80),
+      name: finalName,
+      ...consentFields(),
       email: claim.email,
       role: claim.role === 'driver' ? 'driver' : 'passenger',
       [field]: claim.id,

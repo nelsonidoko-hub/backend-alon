@@ -1,9 +1,11 @@
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import * as auth from './auth.service.js';
+import { phoneIsNew } from './signup-rules.js';
 
 export const requestOtp = asyncHandler(async (req, res) => {
+  const isNew = await phoneIsNew(req.body.phone);
   await auth.requestOtp(req.body.phone);
-  res.json({ message: 'Code sent' });
+  res.json({ message: 'Code sent', isNew });
 });
 
 export const requestEmailOtp = asyncHandler(async (req, res) => {

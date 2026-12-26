@@ -22,6 +22,9 @@ const userSchema = new mongoose.Schema(
     ratingAvg: { type: Number, default: 0 },
     ratingCount: { type: Number, default: 0 },
     phoneVerifiedAt: Date,
+    ageConfirmedAt: Date, // when they confirmed they are 18+ at sign-up
+    termsAcceptedAt: Date,
+    termsVersion: String,
     emergencyContact: {
       name: { type: String, trim: true, maxlength: 80 },
       phone: String,
