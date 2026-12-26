@@ -140,7 +140,7 @@ export const adminListFares = asyncHandler(async (req, res) => {
 });
 
 export const adminUpsertFare = asyncHandler(async (req, res) => {
-  const { routeId, fromStopId, toStopId, amount } = req.body;
+  const { routeId, fromStopId, toStopId, amount, busAmount } = req.body;
   const g = await getRouteGeometry(routeId, { activeOnly: false });
   const from = g.stops.find((s) => s.stopId === fromStopId);
   const to = g.stops.find((s) => s.stopId === toStopId);
@@ -149,14 +149,16 @@ export const adminUpsertFare = asyncHandler(async (req, res) => {
   }
   const fare = await Fare.findOneAndUpdate(
     { routeId, fromStopId, toStopId },
-    { $set: { amount } },
+    busAmount == null ? { $set: { amount }, $unset: { busAmount: '' } } : { $set: { amount, busAmount } },
     { upsert: true, new: true }
   );
   res.status(201).json({ fare });
 });
 
 export const adminUpdateFare = asyncHandler(async (req, res) => {
-  const fare = await Fare.findByIdAndUpdate(req.params.id, { $set: { amount: req.body.amount } }, { new: true });
+  const { amount, busAmount } = req.body;
+  const upd = busAmount == null ? { $set: { amount }, $unset: { busAmount: '' } } : { $set: { amount, busAmount } };
+  const fare = await Fare.findByIdAndUpdate(req.params.id, upd, { new: true });
   if (!fare) throw new AppError(404, 'Fare not found', 'NOT_FOUND');
   res.json({ fare });
 });

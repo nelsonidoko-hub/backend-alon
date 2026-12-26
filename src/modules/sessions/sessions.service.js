@@ -4,7 +4,8 @@ import { vehicleKind } from '../drivers/vehicle.model.js';
 import { DriverSession } from './session.model.js';
 import { Booking } from '../bookings/booking.model.js';
 import { seatTier, tierFare, dropFare } from './pricing.js';
-import { getRouteGeometry, getFare } from '../routes/routes.service.js';
+import { getSeatRates, vehicleBase, finalSeatFare } from './seatprice.js';
+import { getRouteGeometry, getFare, getFareInfo } from '../routes/routes.service.js';
 import { announceSeats, forgetSession, getLivePosition, markOffline } from './sessions.live.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { emitToRoute, joinUserToRoom, closeRoom } from '../../realtime/io.js';
@@ -50,7 +51,7 @@ export async function endActiveSession(driverId, reason = 'The driver went offli
   return session;
 }
 
-export async function startSession(driver, { routeId, lat, lng, seats, allowDrop, mode = 'ride' }) {
+export async function startSession(driver, { routeId, lat, lng, seats, allowDrop, mode = 'ride', priceAdjust = 0 }) {
   await assertCanGoOnline(driver.userId);
   let orgId;
   if (mode === 'carpool') {
@@ -81,6 +82,7 @@ export async function startSession(driver, { routeId, lat, lng, seats, allowDrop
     seatsFree: total,
     seatsCapacity: capacity,
     mode,
+    priceAdjust: mode === 'ride' ? priceAdjust : 0,
     ...(orgId && { orgId }),
     allowDrop: mode === 'carpool' ? false : mode === 'drop' ? true : allowDrop !== false,
     lastSeen: new Date(),
@@ -128,13 +130,16 @@ export async function listLiveCabs(routeId, stopId, toStopId, viewerOrgId = null
   if (!stop) throw new AppError(400, 'Stop is not on this route', 'INVALID_STOPS');
 
   let fare = null;
+  let fareInfo = null;
   if (toStopId) {
     const toStop = g.stops.find((s) => s.stopId === toStopId);
     if (!toStop || toStop.order <= stop.order) {
       throw new AppError(400, 'Drop-off must come after the pick-up stop', 'INVALID_STOPS');
     }
     fare = await getFare(routeId, stop.stopId, toStop.stopId).catch(() => null);
+    fareInfo = await getFareInfo(routeId, stop.stopId, toStop.stopId).catch(() => null);
   }
+  const rates = await getSeatRates();
 
   const sessions = await DriverSession.find({
     routeId,
@@ -151,6 +156,7 @@ export async function listLiveCabs(routeId, stopId, toStopId, viewerOrgId = null
     .lean();
 
   const cabs = [];
+  const vbase = (s) => (fareInfo ? vehicleBase(fareInfo, vehicleKind(s.vehicleId), rates) : fare);
   let passed = 0; // live cabs on this route that are already past the pick-up stop
   for (const s of sessions) {
     // Free carpool cabs are only shown to verified staff of the same organisation.
@@ -182,10 +188,12 @@ export async function listLiveCabs(routeId, stopId, toStopId, viewerOrgId = null
       mode: s.mode || 'ride',
       free: s.mode === 'carpool',
       dropOnly: s.mode === 'drop',
-      baseFare: fare,
-      fare: s.mode === 'carpool' ? 0 : tierFare(fare, s.seatsTotal, s.seatsCapacity),
+      baseFare: vbase(s),
+      standardFare: s.mode === 'carpool' ? 0 : tierFare(vbase(s), s.seatsTotal, s.seatsCapacity),
+      priceAdjust: s.priceAdjust || 0,
+      fare: s.mode === 'carpool' ? 0 : finalSeatFare(vbase(s), s.seatsTotal, s.seatsCapacity, s.priceAdjust, rates),
       // Whole-cab booking: only while the driver allows it and nobody has a seat yet.
-      drop: s.mode !== 'carpool' && s.allowDrop !== false && s.seatsFree === s.seatsTotal && fare != null ? { fare: dropFare(fare, s.seatsTotal, s.seatsCapacity), seats: s.seatsTotal } : null,
+      drop: s.mode !== 'carpool' && s.allowDrop !== false && s.seatsFree === s.seatsTotal && vbase(s) != null ? { fare: dropFare(vbase(s), s.seatsTotal, s.seatsCapacity), seats: s.seatsTotal } : null,
     });
   }
   cabs.sort((a, b) => a.etaSeconds - b.etaSeconds);

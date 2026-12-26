@@ -7,6 +7,7 @@ export const startSessionSchema = z.object({
   lng: lng.optional(),
   mode: z.enum(['ride', 'drop', 'carpool']).optional(),
   allowDrop: z.boolean().optional(), // accept whole-cab bookings (default yes)
+  priceAdjust: z.number().int().refine((v) => [-200, -100, 0, 100, 200].includes(v), 'Choose one of the price options').optional(),
   seats: z.number().int().min(1).max(60).optional(), // passenger seats to offer; fewer than the vehicle has = comfort ride
 });
 

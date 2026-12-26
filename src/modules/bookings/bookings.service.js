@@ -1,11 +1,13 @@
 import { emailUser, appLink } from "../notifications/email.notify.js";
 import { tierFare, dropFare } from "../sessions/pricing.js";
+import { getSeatRates, vehicleBase, finalSeatFare } from "../sessions/seatprice.js";
+import { Vehicle, vehicleKind } from "../drivers/vehicle.model.js";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { Booking } from "./booking.model.js";
 import { DriverSession } from "../sessions/session.model.js";
 import { Driver } from "../drivers/driver.model.js";
-import { getRouteGeometry, getFare } from "../routes/routes.service.js";
+import { getRouteGeometry, getFare, getFareInfo } from "../routes/routes.service.js";
 import { announceSeats, getLivePosition } from "../sessions/sessions.live.js";
 import { notifyUser } from "../notifications/notifications.service.js";
 import { joinUserToRoom } from "../../realtime/io.js";
@@ -278,11 +280,16 @@ export async function createBooking(
       "This driver only takes whole-cab drops.",
       "SEATS_NOT_ALLOWED",
     );
-  const baseFare = await getFare(session.routeId, from.stopId, to.stopId);
-  let farePerSeat = tierFare(
+  const fareInfo = await getFareInfo(session.routeId, from.stopId, to.stopId);
+  const vehicle = await Vehicle.findById(session.vehicleId).select("kind seatCapacity").lean();
+  const rates = await getSeatRates();
+  const baseFare = vehicleBase(fareInfo, vehicleKind(vehicle), rates);
+  let farePerSeat = finalSeatFare(
     baseFare,
     session.seatsTotal,
     session.seatsCapacity,
+    session.priceAdjust,
+    rates,
   );
   let totalFare = farePerSeat * seats;
   if (free) {

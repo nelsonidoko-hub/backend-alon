@@ -1,14 +1,15 @@
 import mongoose from 'mongoose';
 
-const point = {
+// Fresh objects each time, so no two fields share one definition.
+const point = () => ({
   type: { type: String, enum: ['Point'], default: 'Point' },
   coordinates: { type: [Number], required: true }, // [lng, lat]
-};
-const place = {
+});
+const place = (withNote) => ({
   name: { type: String, trim: true, maxlength: 160, required: true },
-  note: { type: String, trim: true, maxlength: 200 }, // pickup note: "blue gate, opposite the pharmacy"
-  location: point,
-};
+  ...(withNote ? { note: { type: String, trim: true, maxlength: 200 } } : {}), // pickup note: "blue gate, opposite the pharmacy"
+  location: point(),
+});
 
 // A Drop with a free pickup and destination (no route, no stops). One document is the whole life of the trip.
 const taxiTripSchema = new mongoose.Schema(
@@ -16,8 +17,8 @@ const taxiTripSchema = new mongoose.Schema(
     passengerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver' },
     driverUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    pickup: place,
-    dest: { ...place, note: undefined },
+    pickup: place(true),
+    dest: place(false),
     // Set when the booker is not the one riding. The trip code is shown to the booker and must be given to the driver.
     rider: { name: { type: String, trim: true, maxlength: 80 }, phone: { type: String, trim: true, maxlength: 20 } },
     distanceM: { type: Number, required: true },
@@ -63,7 +64,7 @@ const presenceSchema = new mongoose.Schema(
     driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', required: true, unique: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     online: { type: Boolean, default: true },
-    location: point,
+    location: point(),
     lastSeen: { type: Date, default: Date.now },
   },
   { timestamps: true }

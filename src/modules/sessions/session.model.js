@@ -10,6 +10,7 @@ const sessionSchema = new mongoose.Schema(
     seatsTotal: { type: Number, required: true, min: 1 },
     mode: { type: String, enum: ['ride', 'drop', 'carpool'], default: 'ride' }, // ride = shared paid seats, drop = whole cab only, carpool = free for verified staff of one organisation
     orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization' }, // carpool only
+    priceAdjust: { type: Number, default: 0 }, // naira off (-) or on (+) every seat, chosen by the driver when going online
     allowDrop: { type: Boolean, default: true }, // the driver accepts whole-cab bookings ("drops")
     seatsCapacity: Number, // passenger seats the vehicle has; offering fewer than this makes it a comfort ride
     seatsFree: { type: Number, required: true, min: 0 },

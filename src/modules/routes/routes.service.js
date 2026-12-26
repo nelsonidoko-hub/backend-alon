@@ -76,6 +76,12 @@ export async function getFare(routeId, fromStopId, toStopId) {
   return fare.amount;
 }
 
+export async function getFareInfo(routeId, fromStopId, toStopId) {
+  const fare = await Fare.findOne({ routeId, fromStopId, toStopId }).lean();
+  if (!fare) throw new AppError(404, 'No fare set for these stops', 'FARE_NOT_FOUND');
+  return { amount: fare.amount, busAmount: fare.busAmount ?? null };
+}
+
 function priceFor(g, i, j, base, perStop, opts) {
   if (opts.mode === 'distance') {
     const km = (g.stops[j].distAlong - g.stops[i].distAlong) / 1000;

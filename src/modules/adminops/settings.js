@@ -11,6 +11,11 @@ export const SETTING_DEFS = {
   dropMinFare: { label: 'Drop: minimum fare (N)', min: 0, max: 100000, help: 'A Drop is never suggested for less than this.' },
   dropBandLowPercent: { label: 'Drop: lowest price allowed (% of suggested)', min: 30, max: 100, help: 'Riders and drivers cannot agree below this share of the suggested fare.' },
   dropBandHighPercent: { label: 'Drop: highest price allowed (% of suggested)', min: 100, max: 400, help: 'Nobody can agree above this share of the suggested fare.' },
+  vehicleFactorMinivan: { label: 'Seat price: minivan (% of car fare)', min: 30, max: 150, help: 'A minivan charges this share of the normal fare per seat.' },
+  vehicleFactorBus: { label: 'Seat price: bus (% of car fare)', min: 30, max: 150, help: 'A bus charges this share of the normal fare, unless you typed an exact bus price for that stop pair.' },
+  vehicleFactorCoach: { label: 'Seat price: coach (% of car fare)', min: 30, max: 150, help: 'Same, for coaches.' },
+  seatFloorPercent: { label: 'Seat price: lowest a driver may go (%)', min: 30, max: 100, help: 'A driver\'s -N100 / -N200 choice never takes a seat below this share of the standard price.' },
+  seatCeilPercent: { label: 'Seat price: highest a driver may go (%)', min: 100, max: 300, help: 'A driver\'s +N100 / +N200 choice never goes above this share of the standard price.' },
   commuteCommissionPercent: { label: 'Commission on staff carpool (%)', min: 0, max: 50, help: 'Usually 0 because carpool is free.' },
 };
 

@@ -25,8 +25,9 @@ export const fareSchema = z.object({
   fromStopId: objectId,
   toStopId: objectId,
   amount: z.number().int().min(0).max(100000),
+  busAmount: z.number().int().min(0).max(100000).nullable().optional(),
 });
-export const fareUpdateSchema = z.object({ amount: z.number().int().min(0).max(100000) });
+export const fareUpdateSchema = z.object({ amount: z.number().int().min(0).max(100000), busAmount: z.number().int().min(0).max(100000).nullable().optional() });
 export const generateFaresSchema = z.object({
   routeId: objectId,
   base: z.number().int().min(0),

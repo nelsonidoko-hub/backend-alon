@@ -6,6 +6,7 @@ import { idParams, objectId } from '../../utils/schemas.js';
 import { requireStaff, staffRoleOf, STAFF_ROLES } from './staff.js';
 import { SETTING_DEFS, getSetting, setSetting } from './settings.js';
 import { TAXI_DEFAULTS } from '../taxi/taxi.defaults.js';
+import { SEAT_PRICE_DEFAULTS } from '../sessions/seatprice.js';
 import { env } from '../../config/env.js';
 import * as s from './adminops.service.js';
 import { listAppeals, decideAppeal } from './appeals.js';
@@ -37,7 +38,7 @@ adminOpsRouter.post('/refund', requireStaff('finance'), validate(z.object({ book
 adminOpsRouter.get('/insights', asyncHandler(async (_req, res) => { res.json(await s.insights()); }));
 
 adminOpsRouter.get('/settings', requireStaff('finance'), asyncHandler(async (_req, res) => {
-  const fallback = { ...TAXI_DEFAULTS, commissionPercent: env.COMMISSION_PERCENT, commuteCommissionPercent: env.COMMUTE_COMMISSION_PERCENT };
+  const fallback = { ...SEAT_PRICE_DEFAULTS, ...TAXI_DEFAULTS, commissionPercent: env.COMMISSION_PERCENT, commuteCommissionPercent: env.COMMUTE_COMMISSION_PERCENT };
   const out = [];
   for (const [key, def] of Object.entries(SETTING_DEFS)) out.push({ key, ...def, value: await getSetting(key, fallback[key]) });
   res.json({ settings: out });
