@@ -115,4 +115,15 @@ edit(`${A}/auth.routes.js`, 'routes: POST /auth/social/complete', (s) => {
   return s;
 });
 
+// 5. never link or sign in an admin account through Google or Facebook
+edit(`${A}/auth.service.js`, 'service: admin accounts never use Google', (s) => {
+  if (s.includes('ADMIN-GUARD')) return 'skip';
+  const b1 = "  const user = await User.findOne({ [idField(provider)]: who.id });\n  if (user) {\n";
+  const b2 = "  let user = await User.findOne({ phone });\n  if (user) {\n";
+  if (!s.includes(b1) || !s.includes(b2)) return null;
+  s = s.replace(b1, b1 + "    if (user.role === 'admin') throw new AppError(403, 'Staff sign in on the admin site', 'FORBIDDEN'); // ADMIN-GUARD\n");
+  s = s.replace(b2, b2 + "    if (user.role === 'admin') throw new AppError(403, 'Staff accounts cannot use Google sign-in', 'FORBIDDEN'); // ADMIN-GUARD\n");
+  return s;
+});
+
 console.log(missing ? `\n${missing} edit(s) MISSING. Send me the file named above.` : '\nDone. Commit, push, and let Render redeploy.');

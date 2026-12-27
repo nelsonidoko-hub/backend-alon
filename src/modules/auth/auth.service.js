@@ -172,6 +172,7 @@ export async function verifyOtp({ phone, code, name, role, acceptTerms }) {
 
   let user = await User.findOne({ phone });
   if (user) {
+    if (user.role === 'admin') throw new AppError(403, 'Staff accounts cannot use Google sign-in', 'FORBIDDEN'); // ADMIN-GUARD
     if (user.status === 'blocked') throw new AppError(403, 'Account blocked', 'BLOCKED');
     if (name && !user.name) user.name = name;
     if (channel === 'sms') {
@@ -224,6 +225,7 @@ export async function socialLogin({ provider, token, role }) {
   const who = await verifyProvider(provider, token);
   const user = await User.findOne({ [idField(provider)]: who.id });
   if (user) {
+    if (user.role === 'admin') throw new AppError(403, 'Staff sign in on the admin site', 'FORBIDDEN'); // ADMIN-GUARD
     if (user.status === 'blocked') throw new AppError(403, 'Account blocked', 'BLOCKED');
     if (!user.name && who.name) { user.name = who.name.slice(0, 80); await user.save(); }
     return { user, ...(await issueTokens(user)) };
