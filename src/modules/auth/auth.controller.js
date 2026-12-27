@@ -36,3 +36,7 @@ export const social = asyncHandler(async (req, res) => {
 export const socialPhone = asyncHandler(async (req, res) => {
   res.json(await auth.socialLinkPhone(req.body));
 });
+
+export const socialComplete = asyncHandler(async (req, res) => {
+  res.json(await auth.socialComplete(req.body));
+});

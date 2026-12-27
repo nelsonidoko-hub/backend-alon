@@ -43,3 +43,9 @@ export const socialPhoneSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   acceptTerms: z.boolean().optional(),
 });
+
+export const socialCompleteSchema = z.object({
+  signupToken: z.string().min(20).max(4000),
+  name: z.string().trim().min(2).max(80).optional(),
+  acceptTerms: z.boolean().optional(),
+});

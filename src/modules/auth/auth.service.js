@@ -228,10 +228,25 @@ export async function socialLogin({ provider, token, role }) {
     if (!user.name && who.name) { user.name = who.name.slice(0, 80); await user.save(); }
     return { user, ...(await issueTokens(user)) };
   }
-  // Not linked yet: hand back a short-lived pass that is only good for adding a phone number.
+  // Google has already confirmed this email address. If a FoloRide account already uses it, sign into that account.
+  if (who.email) {
+    const byEmail = await User.findOne({ email: who.email });
+    if (byEmail) {
+      if (byEmail.role === 'admin') throw new AppError(403, 'Staff sign in on the admin site', 'FORBIDDEN');
+      if (byEmail.status === 'blocked') throw new AppError(403, 'Account blocked', 'BLOCKED');
+      const f = idField(provider);
+      if (byEmail[f] && byEmail[f] !== who.id) throw new AppError(409, 'This email is linked to a different Google account', 'SOCIAL_CONFLICT');
+      byEmail[f] = who.id;
+      if (!byEmail.name && who.name) byEmail.name = who.name.slice(0, 80);
+      await byEmail.save();
+      return { user: byEmail, ...(await issueTokens(byEmail)) };
+    }
+  }
+  // New person: hand back a short-lived pass. They confirm they are 18+ and accept the Terms, then the account is made.
+  // No phone number or SMS code is needed; a phone can be added later in the profile.
   // It is signed with OTP_SECRET (not JWT_SECRET) so it can never be used as a login token.
   const signupToken = jwt.sign({ purpose: 'social-signup', provider, id: who.id, name: who.name, email: who.email, role: role || 'passenger' }, env.OTP_SECRET, { expiresIn: '15m' });
-  return { needPhone: true, signupToken, name: who.name || '' };
+  return { needTerms: true, signupToken, name: who.name || '' };
 }
 
 export async function socialLinkPhone({ signupToken, phone, code, name, acceptTerms }) {
@@ -269,5 +284,42 @@ export async function socialLinkPhone({ signupToken, phone, code, name, acceptTe
     });
     welcomeEmail(user);
   }
+  return { user, ...(await issueTokens(user)) };
+}
+
+// Second step of a first-time Google sign-in: the person accepts the Terms (and gives a name if Google had none).
+export async function socialComplete({ signupToken, name, acceptTerms }) {
+  let claim;
+  try {
+    claim = jwt.verify(signupToken, env.OTP_SECRET);
+  } catch {
+    throw new AppError(401, 'This sign-in expired. Start again', 'SOCIAL_EXPIRED');
+  }
+  if (claim.purpose !== 'social-signup') throw new AppError(401, 'This sign-in expired. Start again', 'SOCIAL_EXPIRED');
+  const field = idField(claim.provider);
+  let user = await User.findOne({ [field]: claim.id });
+  if (!user) {
+    const finalName = String(claim.name || name || '').trim().slice(0, 80);
+    assertNewAccountDetails({ name: finalName, acceptTerms });
+    const data = {
+      name: finalName,
+      email: claim.email,
+      role: claim.role === 'driver' ? 'driver' : 'passenger',
+      [field]: claim.id,
+      ...consentFields(),
+    };
+    try {
+      user = await User.create(data);
+    } catch (err) {
+      // An old database index treats "no phone" as one shared value. Fix it and try once more.
+      if (err.code === 11000 && err.keyPattern?.phone) {
+        const { ensurePhoneIndex } = await import('../../config/db.js');
+        await ensurePhoneIndex();
+        user = await User.create(data);
+      } else throw err;
+    }
+    welcomeEmail(user);
+  }
+  if (user.status === 'blocked') throw new AppError(403, 'Account blocked', 'BLOCKED');
   return { user, ...(await issueTokens(user)) };
 }
