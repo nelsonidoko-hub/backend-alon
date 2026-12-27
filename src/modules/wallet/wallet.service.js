@@ -336,8 +336,14 @@ export async function requestWithdrawal(user, { amountNaira, bankAccountId }) {
   return Withdrawal.findById(wdId);
 }
 
-export const listWithdrawals = (userId) =>
-  Withdrawal.find({ userId }).sort('-createdAt').limit(30).populate('bankAccountId', 'bankName accountLast4 accountName').lean();
+// Provider errors (Paystack etc.) are for the developer. A user only sees a plain sentence; admin rejections keep their written reason.
+export const userFacingReason = (status, reason) =>
+  status === 'failed' ? 'We could not send this just now. Your money was returned to your wallet. Please try again later.' : reason;
+
+export const listWithdrawals = async (userId) => {
+  const rows = await Withdrawal.find({ userId }).sort('-createdAt').limit(30).populate('bankAccountId', 'bankName accountLast4 accountName').lean();
+  return rows.map((w) => (w.failureReason ? { ...w, failureReason: userFacingReason(w.status, w.failureReason) } : w));
+};
 
 async function payout(wdId, admin) {
   const wd = await Withdrawal.findOneAndUpdate(
@@ -378,7 +384,7 @@ async function failWithdrawal(wdId, reason, status) {
     await post(session, { userId: wd.userId }, { type: 'withdrawal_reversal', amount: wd.amountKobo + wd.feeKobo, ref: `wd-rev:${wdId}`, meta: { withdrawalId: String(wdId), reason }, allowFrozen: true });
     return { wd };
   });
-  if (result.wd) notifyUser(result.wd.userId, 'wallet:updated', { reason: 'withdrawal_failed' }, { title: 'Withdrawal not completed', body: `${naira(result.wd.amountKobo)} was returned to your wallet. ${reason}`, sms: true, email: true });
+  if (result.wd) notifyUser(result.wd.userId, 'wallet:updated', { reason: 'withdrawal_failed' }, { title: 'Withdrawal not completed', body: `${naira(result.wd.amountKobo)} was returned to your wallet. ${status === 'failed' ? 'We could not send it just now. Please try again later.' : reason}`, sms: true, email: true });
 }
 
 export const adminApproveWithdrawal = (id, admin) => payout(id, admin);
