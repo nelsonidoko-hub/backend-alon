@@ -9,6 +9,7 @@ import * as service from './sos.service.js';
 const sosSchema = z.object({
   bookingId: objectId.optional(),
   commuteBookingId: objectId.optional(),
+  taxiTripId: objectId.optional(),
   lat: lat.optional(),
   lng: lng.optional(),
   note: z.string().trim().max(300).optional(),

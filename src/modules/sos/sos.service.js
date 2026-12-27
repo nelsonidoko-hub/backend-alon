@@ -1,13 +1,15 @@
 import { SosAlert } from './sos.model.js';
 import { Booking } from '../bookings/booking.model.js';
 import { CommuteBooking } from '../commute/commute.models.js';
+import { TaxiTrip } from '../taxi/taxi.model.js';
+import { Driver } from '../drivers/driver.model.js';
 import { ensureShareToken } from '../bookings/bookings.service.js';
 import { sendSms } from '../notifications/sms.service.js';
 import { emitToAdmin } from '../../realtime/io.js';
 import { env, riderUrl } from '../../config/env.js';
 import { AppError } from '../../utils/AppError.js';
 
-export async function createSos(user, { bookingId, commuteBookingId, lat, lng, note }) {
+export async function createSos(user, { bookingId, commuteBookingId, taxiTripId, lat, lng, note }) {
   let booking = null;
   if (bookingId) {
     booking = await Booking.findOne({
@@ -22,11 +24,16 @@ export async function createSos(user, { bookingId, commuteBookingId, lat, lng, n
       $or: [{ passengerId: user._id }, { driverUserId: user._id }],
     });
   }
+  let taxiTrip = null;
+  if (taxiTripId) {
+    taxiTrip = await TaxiTrip.findOne({ _id: taxiTripId, $or: [{ passengerId: user._id }, { driverUserId: user._id }] });
+  }
   const hasLocation = lat !== undefined && lng !== undefined;
   const alert = await SosAlert.create({
     userId: user._id,
     bookingId: booking?._id,
     commuteBookingId: commuteBooking?._id,
+    taxiTripId: taxiTrip?._id,
     location: hasLocation ? { lat, lng } : undefined,
     note,
   });
@@ -34,6 +41,16 @@ export async function createSos(user, { bookingId, commuteBookingId, lat, lng, n
   let tripLink = '';
   if (booking?.active && String(booking.passengerId) === String(user._id)) {
     tripLink = ` Trip: ${riderUrl}/share/${await ensureShareToken(booking)}`;
+  }
+
+  // A Drop has no share page, so the text says where it is going and which car.
+  if (taxiTrip) {
+    let car = '';
+    if (taxiTrip.driverId) {
+      const d = await Driver.findById(taxiTrip.driverId).populate('vehicleId', 'plate colour make model').lean();
+      if (d?.vehicleId) car = ` Car: ${[d.vehicleId.colour, d.vehicleId.make, d.vehicleId.model].filter(Boolean).join(' ')} ${d.vehicleId.plate}.`;
+    }
+    tripLink = ` Drop from ${taxiTrip.pickup.name} to ${taxiTrip.dest.name}.${car}`;
   }
 
   let contactNotified = false;
@@ -51,6 +68,7 @@ export async function createSos(user, { bookingId, commuteBookingId, lat, lng, n
     phone: user.phone,
     bookingId: booking ? String(booking._id) : null,
     commuteBookingId: commuteBooking ? String(commuteBooking._id) : null,
+    taxiTripId: taxiTrip ? String(taxiTrip._id) : null,
     location: hasLocation ? { lat, lng } : null,
     note,
     at: alert.createdAt,

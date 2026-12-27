@@ -228,7 +228,7 @@ export async function settleBookingDoc(kind, b) {
   const doc = b.toObject ? b.toObject() : b;
   const charge =
     doc.status === 'completed'
-      ? doc.heldKobo
+      ? Math.min(doc.heldKobo, doc.chargeKobo ?? doc.heldKobo)
       : doc.status === 'cancelled' && doc.cancelFeeKobo > 0
         ? doc.cancelFeeKobo
       : doc.status === 'no_show'
