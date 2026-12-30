@@ -49,9 +49,11 @@ export async function getRouteGeometry(routeId, { activeOnly = true } = {}) {
 
 export async function listRoutes(viewer = null) {
   const routes = await Route.find({ active: true }).select('name stops orgId').sort('name').lean();
+  const mins = await Fare.aggregate([{ $group: { _id: '$routeId', min: { $min: '$amount' } } }]).catch(() => []);
+  const fromFare = new Map(mins.map((m) => [String(m._id), m.min]));
   return routes
     .filter((r) => canSeeRoute(r, viewer))
-    .map((r) => ({ id: String(r._id), name: r.name, stopCount: r.stops.length, private: Boolean(r.orgId) }));
+    .map((r) => ({ id: String(r._id), name: r.name, stopCount: r.stops.length, private: Boolean(r.orgId), fromFare: fromFare.get(String(r._id)) ?? null }));
 }
 
 export async function getRouteDetail(routeId) {
