@@ -53,7 +53,7 @@ export async function notifyUser(userId, event, payload = {}, { title, body, sms
     if (!user) return;
 
     let pushed = false;
-    if (pushEnabled && title && user.pushSubscriptions?.length) {
+    if (pushEnabled && title && user.notificationPrefs?.push !== false /* PUSH_PREF */ && user.pushSubscriptions?.length) {
       for (const sub of user.pushSubscriptions) {
         try {
           await webpush.sendNotification(
@@ -69,7 +69,7 @@ export async function notifyUser(userId, event, payload = {}, { title, body, sms
       }
     }
     // Installed Android/iPhone app (Firebase)
-    if (fcmEnabled && title && user.fcmTokens?.length) {
+    if (fcmEnabled && title && user.notificationPrefs?.push !== false /* PUSH_PREF_FCM */ && user.fcmTokens?.length) {
       try {
         const tokens = user.fcmTokens.map((t) => t.token);
         const { sent, dead } = await sendFcm(tokens, { title, body, data: { ...payload, event, url } });

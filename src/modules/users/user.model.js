@@ -36,7 +36,7 @@ const userSchema = new mongoose.Schema(
       staffId: { type: String, trim: true, maxlength: 40 },
       verified: { type: Boolean, default: false },
     },
-    notificationPrefs: { sms: { type: Boolean, default: true }, whatsapp: { type: Boolean, default: false } },
+    notificationPrefs: { sms: { type: Boolean, default: true }, whatsapp: { type: Boolean, default: false }, email: { type: Boolean }, push: { type: Boolean }, categories: { type: mongoose.Schema.Types.Mixed } }, // NOTIF_PREFS_SAVED
     pushSubscriptions: {
       type: [{ _id: false, endpoint: String, keys: { p256dh: String, auth: String } }],
       default: [],
