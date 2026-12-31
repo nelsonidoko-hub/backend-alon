@@ -32,7 +32,9 @@ export const optionalAuthenticate = (req, res, next) =>
 export const requireRole =
   (...roles) =>
   (req, _res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
+    // DRIVER_CAN_RIDE: a driver can also use everything a rider can
+    const ok = req.user && (roles.includes(req.user.role) || (req.user.role === 'driver' && roles.includes('passenger')));
+    if (!ok) {
       return next(new AppError(403, 'You do not have access to this resource', 'FORBIDDEN'));
     }
     next();

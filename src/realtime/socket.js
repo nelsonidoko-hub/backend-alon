@@ -57,7 +57,8 @@ export function registerSocketHandlers(io) {
           const session = await DriverSession.findOne({ driverId: driver._id, active: true }).select('_id');
           if (session) socket.join(`session:${session._id}`);
         }
-      } else if (role === 'passenger') {
+      }
+      if (role === 'passenger' || role === 'driver') {
         const bookings = await Booking.find({ passengerId: userId, active: true }).select('sessionId').lean();
         bookings.forEach((b) => socket.join(`session:${b.sessionId}`));
       }

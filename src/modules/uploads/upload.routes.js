@@ -21,13 +21,15 @@ const schema = z
   });
 
 const router = Router();
-router.use(authenticate, requireRole('driver'));
+router.use(authenticate, requireRole('driver', 'passenger'));
 router.post(
   '/presign',
   validate(schema),
   asyncHandler(async (req, res) => {
     if (!storageEnabled) throw new AppError(503, 'File uploads are not configured', 'UPLOADS_DISABLED');
     const { purpose, contentType, size } = req.body;
+    // RIDER_PROFILE_ONLY: riders can upload their own photo, nothing else
+    if (req.user.role !== 'driver' && purpose !== 'profile') throw new AppError(403, 'Not allowed', 'FORBIDDEN');
     const folder = purpose === 'profile' ? 'profiles' : 'docs';
     const key = `${folder}/${req.user._id}/${purpose}-${crypto.randomBytes(8).toString('hex')}.${EXT[contentType]}`;
     const uploadUrl = await presignUpload({ key, contentType, size });

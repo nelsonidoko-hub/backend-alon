@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema(
     name: { type: String, trim: true, maxlength: 80 },
     email: { type: String, trim: true, lowercase: true, maxlength: 120 },
     // Set when an admin blocks the account, shown to staff and in the text the person gets.
+    photoKey: { type: String, maxlength: 200 }, // profile photo in storage, profiles/<userId>/...
     blockReason: { type: String, maxlength: 200 },
     blockedAt: Date,
     blockedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

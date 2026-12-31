@@ -4,6 +4,9 @@ import { validate } from '../../middleware/validate.js';
 import { updateMeSchema, pushSubscriptionSchema, fcmTokenSchema, phoneRequestSchema, phoneConfirmSchema, emailRequestSchema, emailConfirmSchema } from './user.schema.js';
 import {
   getMe,
+  becomeDriver,
+  setPhoto,
+  removePhoto,
   updateMe,
   getPushKey,
   savePushSubscription,
@@ -20,6 +23,9 @@ const router = Router();
 router.use(authenticate);
 router.get('/', getMe);
 router.patch('/', validate(updateMeSchema), updateMe);
+router.post('/become-driver', becomeDriver);
+router.put('/photo', setPhoto);
+router.delete('/photo', removePhoto);
 router.post('/phone/request', validate(phoneRequestSchema), requestPhoneChange);
 router.post('/phone/confirm', validate(phoneConfirmSchema), confirmPhoneChange);
 router.post('/email/request', validate(emailRequestSchema), requestEmailChangeCtl);

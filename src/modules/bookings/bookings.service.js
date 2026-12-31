@@ -218,6 +218,10 @@ export async function createBooking(
       "CAB_UNAVAILABLE",
     );
   }
+  // OWN_CAB
+  if (String(driver.userId) === String(user._id)) {
+    throw new AppError(400, "You can't book your own cab", 'OWN_CAB');
+  }
 
   const g = await getRouteGeometry(session.routeId);
   const from = g.stops.find((s) => s.stopId === fromStopId);

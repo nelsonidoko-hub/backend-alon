@@ -191,6 +191,7 @@ export async function openRequests(driver) {
   if (await TaxiTrip.exists({ driverId: driver._id, active: true })) return [];
   const rows = await TaxiTrip.find({
     status: 'searching',
+    passengerId: { $ne: driver.userId }, // OWN_DROP
     expiresAt: { $gt: new Date() },
     'pickup.location': { $near: { $geometry: p.location, $maxDistance: RADIUS_M } },
   }).limit(15);
@@ -226,7 +227,7 @@ export async function acceptTrip(driver, id) {
   let t;
   try {
     t = await TaxiTrip.findOneAndUpdate(
-      { _id: id, status: 'searching', expiresAt: { $gt: new Date() } },
+      { _id: id, status: 'searching', passengerId: { $ne: driver.userId }, expiresAt: { $gt: new Date() } },
       { $set: { status: 'accepted', driverId: driver._id, driverUserId: driver.userId, acceptedAt: new Date() } },
       { new: true },
     );
@@ -295,6 +296,7 @@ async function assignAtFare(driver, t, fare, offerId) {
 export async function driverOffer(driver, id, fare) {
   const p = await assertDriverFree(driver);
   const t = await openTrip({ _id: id });
+  if (String(t.passengerId) === String(driver.userId)) throw new AppError(400, "You can't take your own Drop", 'OWN_DROP');
   if (haversine({ lat: p.location.coordinates[1], lng: p.location.coordinates[0] }, ll(t.pickup)) > RADIUS_M * 1.5) {
     throw new AppError(403, 'This Drop is too far from you.', 'TOO_FAR');
   }

@@ -2,11 +2,38 @@ import { emailUser } from '../notifications/email.notify.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { env } from '../../config/env.js';
 import { User } from './user.model.js';
+import { Driver } from '../drivers/driver.model.js';
+import { fileUrl, deleteObjects } from '../uploads/storage.service.js';
 import { AppError } from '../../utils/AppError.js';
 import { requestOtp, consumeOtp, requestEmailChange, confirmEmailProof } from '../auth/auth.service.js';
 
+async function withPhoto(user) {
+  const j = user.toJSON ? user.toJSON() : { ...user };
+  j.photoUrl = (await fileUrl(user.photoKey).catch(() => null)) || null;
+  return j;
+}
+
 export const getMe = asyncHandler(async (req, res) => {
-  res.json({ user: req.user });
+  res.json({ user: await withPhoto(req.user) });
+});
+
+export const setPhoto = asyncHandler(async (req, res) => {
+  const key = String(req.body?.key || '');
+  if (!key.startsWith(`profiles/${req.user._id}/`)) throw new AppError(400, 'That photo is not valid', 'BAD_PHOTO');
+  const old = req.user.photoKey;
+  req.user.photoKey = key;
+  await req.user.save();
+  if (req.user.role === 'driver') await Driver.updateOne({ userId: req.user._id }, { $set: { profilePhotoKey: key } }).catch(() => {});
+  if (old && old !== key) deleteObjects([old]).catch(() => {});
+  res.json({ user: await withPhoto(req.user) });
+});
+
+export const removePhoto = asyncHandler(async (req, res) => {
+  const old = req.user.photoKey;
+  req.user.photoKey = undefined;
+  await req.user.save();
+  if (old) deleteObjects([old]).catch(() => {});
+  res.json({ user: await withPhoto(req.user) });
 });
 
 export const updateMe = asyncHandler(async (req, res) => {
@@ -19,7 +46,7 @@ export const updateMe = asyncHandler(async (req, res) => {
     req.user.notificationPrefs = { ...current, ...rest, ...(categories && { categories: { ...(current.categories || {}), ...categories } }) };
   }
   await req.user.save();
-  res.json({ user: req.user });
+  res.json({ user: await withPhoto(req.user) });
 });
 
 export const getPushKey = (_req, res) => {
@@ -92,4 +119,13 @@ export const confirmEmailChangeCtl = asyncHandler(async (req, res) => {
   if (oldEmail) emailUser(req.user._id, { subject: 'Your FoloRide email changed', heading: 'Email changed', lines: ['The email on your account was changed. If this was not you, contact FoloRide support right away.'], rows: [['New email', email]], _to: oldEmail });
   emailUser(req.user._id, { subject: 'Email added to your FoloRide account', heading: 'Email confirmed', lines: ['You can now sign in to FoloRide with a code sent to this email.'] });
   res.json({ user: req.user });
+});
+
+// A rider turns on driver mode. The account, wallet and phone stay the same; the driver app then asks for licence and car details.
+export const becomeDriver = asyncHandler(async (req, res) => {
+  if (req.user.role === 'passenger') {
+    req.user.role = 'driver';
+    await req.user.save();
+  }
+  res.json({ user: req.user, role: req.user.role });
 });
