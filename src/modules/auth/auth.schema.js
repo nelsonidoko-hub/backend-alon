@@ -18,6 +18,7 @@ export const verifyEmailOtpSchema = z.object({
   code: z.string().regex(/^\d{6}$/, 'Code must be 6 digits'),
   name: z.string().trim().min(2).max(80).optional(),
   role: z.enum(['passenger', 'driver']).optional(),
+  acceptTerms: z.boolean().optional(), // EMAIL_TERMS
 });
 
 export const verifyOtpSchema = z.object({
