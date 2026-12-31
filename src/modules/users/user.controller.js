@@ -1,4 +1,5 @@
 import { emailUser } from '../notifications/email.notify.js';
+import { pushTest } from '../notifications/notifications.service.js'; // PUSH_TEST_CTL
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { env } from '../../config/env.js';
 import { User } from './user.model.js';
@@ -47,6 +48,11 @@ export const updateMe = asyncHandler(async (req, res) => {
   }
   await req.user.save();
   res.json({ user: await withPhoto(req.user) });
+});
+
+// PUSH_TEST_HANDLER: sends one test notification to this person's phones and says what happened.
+export const testPush = asyncHandler(async (req, res) => {
+  res.json(await pushTest(req.user._id));
 });
 
 export const getPushKey = (_req, res) => {
