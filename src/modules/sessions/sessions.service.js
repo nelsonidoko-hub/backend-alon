@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js';
+import { assertDocsCurrent } from '../drivers/docs.js'; // DOCS_GATE_IMP
 import { User } from '../users/user.model.js';
 import { vehicleKind } from '../drivers/vehicle.model.js';
 import { DriverSession } from './session.model.js';
@@ -53,6 +54,7 @@ export async function endActiveSession(driverId, reason = 'The driver went offli
 
 export async function startSession(driver, { routeId, lat, lng, seats, allowDrop, mode = 'ride', priceAdjust = 0 }) {
   await assertCanGoOnline(driver.userId);
+  assertDocsCurrent(driver); // DOCS_GATE_CALL
   let orgId;
   if (mode === 'carpool') {
     // Free staff carpool: only a verified member of an organisation can offer it, and only that organisation's staff can ride.

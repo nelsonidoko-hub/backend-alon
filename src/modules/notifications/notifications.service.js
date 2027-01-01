@@ -79,6 +79,7 @@ export async function notifyUser(userId, event, payload = {}, { title, body, sms
         logger.warn({ err: err.message }, 'FCM send failed');
       }
     }
+    if (!pushed && title) logger.info({ userId: String(userId), event, webPhones: user.pushSubscriptions?.length || 0, appPhones: user.fcmTokens?.length || 0, pushOff: user.notificationPrefs?.push === false }, 'push: not delivered to any phone'); // PUSH_LOG
     // >>> FEATURE: WHATSAPP (start). Riders who chat with FoloRide, or turn it on in Profile, get important updates here. Off with WHATSAPP_ENABLED=false
     if (!pushed && (sms || whatsapp) && body && user.notificationPrefs?.whatsapp === true) {
       if (user.phone && await whatsappNotify(user.phone, title ? `${title}\n${body}` : body)) return;

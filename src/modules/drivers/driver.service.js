@@ -7,6 +7,7 @@ import { Vehicle } from './vehicle.model.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { endActiveSession } from '../sessions/sessions.service.js';
 import { fileUrl } from '../uploads/storage.service.js';
+import { docsInfo } from './docs.js'; // DOCS_IMPORT
 
 export async function applyAsDriver(user, data) {
   if (!user.name) {
@@ -64,6 +65,8 @@ export async function getDriverStatus(user) {
   const opts = { trialDays: env.DRIVER_TRIAL_DAYS, commissionPercent: env.COMMISSION_PERCENT };
   if (!driver) return { status: 'not_applied', trial: { days: opts.trialDays, commissionPercent: opts.commissionPercent, active: false } };
   const o = driver.toObject();
+  o.docs = docsInfo(driver); // DOCS_STATUS
+  for (const k of ['licencePhotoKey', 'idPhotoKey', 'vehiclePapersKey', 'profilePhotoKey']) delete o[k];
   // Drivers still waiting for approval have not started the trial yet.
   o.trial = driver.status === 'approved' || driver.status === 'suspended' ? trialInfo(driver, opts) : { days: opts.trialDays, commissionPercent: opts.commissionPercent, active: false, daysLeft: opts.trialDays, notStarted: true };
   return o;
@@ -128,4 +131,27 @@ export async function clearCancelLock(driverId) {
   const d = await Driver.findByIdAndUpdate(driverId, { $set: { cancelLockedUntil: null } }, { new: true });
   if (!d) throw new AppError(404, 'Driver not found', 'NOT_FOUND');
   return { id: String(d._id) };
+}
+
+// DOCS_SERVICE: a pending or approved driver adds or replaces documents later.
+export async function saveDriverDocuments(user, data) {
+  const driver = await Driver.findOne({ userId: user._id });
+  if (!driver) throw new AppError(404, 'Apply to drive first', 'NOT_APPLIED');
+  const prefixes = {
+    profilePhotoKey: `profiles/${user._id}/`,
+    licencePhotoKey: `docs/${user._id}/`,
+    idPhotoKey: `docs/${user._id}/`,
+    vehiclePapersKey: `docs/${user._id}/`,
+  };
+  const set = {};
+  for (const [field, prefix] of Object.entries(prefixes)) {
+    const v = data[field];
+    if (!v) continue;
+    if (!v.startsWith(prefix)) throw new AppError(400, `Invalid file for ${field}`, 'INVALID_FILE');
+    set[field] = v;
+  }
+  if (!Object.keys(set).length) throw new AppError(400, 'Choose a file to upload', 'NO_FILE');
+  Object.assign(driver, set);
+  await driver.save();
+  return { docs: docsInfo(driver) };
 }

@@ -34,3 +34,11 @@ export const rejectSchema = z.object({ reason: z.string().trim().min(3).max(300)
 export const driverListQuerySchema = z.object({
   status: z.enum(['pending', 'approved', 'rejected', 'suspended']).optional(),
 });
+
+// DOCS_SCHEMA: documents can be added any time after applying. Each key must live under this driver's own folder.
+export const documentsSchema = z.object({
+  profilePhotoKey: url,
+  licencePhotoKey: url,
+  idPhotoKey: url,
+  vehiclePapersKey: url,
+});

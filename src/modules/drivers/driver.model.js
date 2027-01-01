@@ -27,6 +27,11 @@ const driverSchema = new mongoose.Schema(
     // Set when a driver cancels too many bookings in a day. They cannot go online until then.
     cancelLockedUntil: Date,
     cancelledTrips: { type: Number, default: 0 },
+    // DOC_KEYS: where the uploaded documents are kept (private storage keys)
+    profilePhotoKey: String,
+    licencePhotoKey: String,
+    idPhotoKey: String,
+    vehiclePapersKey: String,
   },
   { timestamps: true }
 );

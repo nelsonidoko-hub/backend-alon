@@ -73,6 +73,7 @@ const schema = z.object({
   DRIVER_CANCEL_LOCK_HOURS: z.coerce.number().min(1).default(24),
   NOSHOW_RADIUS_METERS: z.coerce.number().min(30).default(150), // the driver must be this close to the pick-up stop to say "I've arrived" or mark a no-show
   NOSHOW_WAIT_MINUTES: z.coerce.number().min(0).default(3), // minutes the driver must wait after arriving before marking a no-show
+  DRIVER_DOCS_GRACE_DAYS: z.coerce.number().int().min(0).max(365).default(14), // DOCS_GRACE: days a driver can go online before documents are required
   DRIVER_TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(60), // new drivers pay no commission for this many days after approval
   COMMUTE_COMMISSION_PERCENT: z.coerce.number().min(0).max(50).default(0),
   NO_SHOW_FEE_PERCENT: z.coerce.number().min(0).max(100).default(0),

@@ -70,3 +70,8 @@ export const recentTrips = asyncHandler(async (req, res) => {
 export const adminClearCancelLock = asyncHandler(async (req, res) => {
   res.json(await service.clearCancelLock(req.params.id));
 });
+
+// DOCS_CTL
+export const documents = asyncHandler(async (req, res) => {
+  res.json(await service.saveDriverDocuments(req.user, req.body));
+});
