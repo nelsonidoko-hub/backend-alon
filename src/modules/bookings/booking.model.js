@@ -15,6 +15,7 @@ const bookingSchema = new mongoose.Schema(
     free: { type: Boolean, default: false }, // free staff carpool: no fare, no wallet money moves
     needsAccept: { type: Boolean, default: false }, // a drop request waiting for the driver to accept
     acceptBy: Date,
+    triedSessions: [{ type: mongoose.Schema.Types.ObjectId, ref: 'DriverSession' }], // cabs already asked about this drop (it moves on when one declines)
     seats: { type: Number, required: true, min: 1 },
     farePerSeat: { type: Number, required: true },
     fare: { type: Number, required: true },

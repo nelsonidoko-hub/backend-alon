@@ -47,5 +47,13 @@ export function startJobs() {
     }
   });
 
+  // drop-dispatch: each driver only has 30 seconds, so check often (the main job runs every 30s, which is too slow for this)
+  let dropBusy = false;
+  setInterval(async () => {
+    if (dropBusy) return;
+    dropBusy = true;
+    try { await expireUnacceptedDrops(); } catch { /* the main job reports problems */ } finally { dropBusy = false; }
+  }, 5000);
+
   logger.info('Background jobs started');
 }

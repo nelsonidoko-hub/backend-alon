@@ -5,6 +5,7 @@ import { Vehicle, vehicleKind } from "../drivers/vehicle.model.js";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { Booking } from "./booking.model.js";
+import { User } from "../users/user.model.js";
 import { DriverSession } from "../sessions/session.model.js";
 import { Driver } from "../drivers/driver.model.js";
 import { getRouteGeometry, getFare, getFareInfo } from "../routes/routes.service.js";
@@ -165,7 +166,7 @@ export async function presentBooking(
   return view;
 }
 
-const DROP_ACCEPT_MS = 2 * 60 * 1000; // how long a driver has to accept a drop
+const DROP_ACCEPT_MS = 30 * 1000; // how long each driver has to accept a drop, then it moves to the next one
 
 export async function createBooking(
   user,
@@ -415,7 +416,7 @@ export async function createBooking(
     drop
       ? {
           title: "Drop request: accept?",
-          body: `A rider wants the whole cab from ${from.name}. Accept within 2 minutes.`,
+          body: `A rider wants the whole cab from ${from.name}. Accept within 30 seconds.`,
           url: "/",
           always: true,
         }
@@ -433,8 +434,8 @@ export async function createBooking(
     { bookingId: String(booking._id) },
     drop
       ? {
-          title: "Waiting for the driver",
-          body: "Your drop request was sent. The driver has 2 minutes to accept. You are not charged unless they accept.",
+          title: "Finding you a driver",
+          body: "We are finding you a driver. You are not charged unless a driver accepts.",
           url: "/activity",
           always: true,
         }
@@ -836,7 +837,120 @@ export async function acceptDrop(driver, bookingId) {
 }
 
 /** The driver declines a drop request (or nobody answered in time): no charge, the money held goes back, the seats open again. */
+/**
+ * A drop request was declined (or not answered in time): hand it to the next nearest cab on the same route instead of cancelling.
+ * The quoted fare stays the same. A cab is only asked when that fare covers its own whole-cab price.
+ * Returns the booking when it was handed on (or something else already changed it), null when there is nobody left to ask.
+ */
+async function passDropOn(bookingId) {
+  const b = await Booking.findOne({
+    _id: bookingId,
+    kind: "drop",
+    needsAccept: true,
+    active: true,
+    status: { $in: ["confirmed", "arriving"] },
+  });
+  if (!b) return null;
+  const tried = [String(b.sessionId), ...(b.triedSessions || []).map(String)];
+  if (tried.length >= 5) return null; // the current cab and four before it: stop asking
+
+  const g = await getRouteGeometry(b.routeId);
+  const from = g.stops.find((s) => s.stopId === String(b.fromStopId));
+  const to = g.stops.find((s) => s.stopId === String(b.toStopId));
+  if (!from || !to) return null;
+  const fareInfo = await getFareInfo(b.routeId, from.stopId, to.stopId);
+  const rates = await getSeatRates();
+
+  const sessions = await DriverSession.find({
+    routeId: b.routeId,
+    active: true,
+    online: true,
+    lastSeen: { $gte: freshSince() },
+    _id: { $nin: tried },
+    mode: { $ne: "carpool" },
+    allowDrop: { $ne: false },
+    $expr: { $eq: ["$seatsFree", "$seatsTotal"] },
+  }).limit(40);
+
+  const ranked = [];
+  for (const s of sessions) {
+    const drv = await Driver.findById(s.driverId).select("userId status");
+    if (!drv || drv.status !== "approved") continue;
+    if (String(drv.userId) === String(b.passengerId)) continue;
+    const pos = getLivePosition(s);
+    if (!pos) continue;
+    const along = project(g.path, pos).distAlong;
+    if (along > from.distAlong + PASSED_METERS) continue; // already passed the pick-up
+    const vehicle = await Vehicle.findById(s.vehicleId).select("kind seatCapacity").lean();
+    const own = dropFare(vehicleBase(fareInfo, vehicleKind(vehicle), rates), s.seatsTotal, s.seatsCapacity);
+    if (own == null || own > b.fare) continue; // the quoted price does not cover this cab
+    const behind = from.distAlong - along;
+    ranked.push({ s, drv, key: behind >= 0 ? behind : 1e6 - behind });
+  }
+  ranked.sort((x, y) => x.key - y.key);
+
+  for (const { s, drv } of ranked) {
+    const claimed = await DriverSession.findOneAndUpdate(
+      {
+        _id: s._id,
+        active: true,
+        online: true,
+        lastSeen: { $gte: freshSince() },
+        $expr: { $eq: ["$seatsFree", "$seatsTotal"] },
+      },
+      { $inc: { seatsFree: -s.seatsTotal } },
+      { new: true },
+    );
+    if (!claimed) continue;
+    const moved = await Booking.findOneAndUpdate(
+      {
+        _id: b._id,
+        sessionId: b.sessionId, // only one of the declining driver, the timer and a cancel can win
+        needsAccept: true,
+        active: true,
+        status: { $in: ["confirmed", "arriving"] },
+      },
+      {
+        $set: {
+          sessionId: s._id,
+          driverId: s.driverId,
+          driverUserId: drv.userId,
+          seats: s.seatsTotal,
+          farePerSeat: b.fare / s.seatsTotal,
+          acceptBy: new Date(Date.now() + DROP_ACCEPT_MS),
+        },
+        $addToSet: { triedSessions: b.sessionId },
+      },
+      { new: true },
+    );
+    if (!moved) {
+      await releaseSeats(s._id, s.seatsTotal); // someone else handled it first
+      return b;
+    }
+    await releaseSeats(b.sessionId, b.seats);
+    announceSeats(claimed);
+    joinUserToRoom(b.passengerId, `session:${s._id}`);
+    notifyUser(b.driverUserId, "booking:status", { bookingId: String(b._id), status: "cancelled" });
+    const rider = await User.findById(b.passengerId).select("name").lean();
+    notifyUser(
+      drv.userId,
+      "booking:created",
+      { bookingId: String(b._id), seats: s.seatsTotal, drop: true, from: from.name, passenger: firstName(rider?.name) },
+      {
+        title: "Drop request: accept?",
+        body: `A rider wants the whole cab from ${from.name}. Accept within 30 seconds.`,
+        url: "/",
+        always: true,
+      },
+    );
+    return moved;
+  }
+  return null;
+}
+
 async function rejectDrop(bookingId, by, reason, driver) {
+  const handedOn = await passDropOn(bookingId).catch(() => null);
+  if (handedOn) return handedOn;
   const updated = await transition(
     bookingId,
     ["confirmed", "arriving"],
@@ -857,8 +971,8 @@ async function rejectDrop(bookingId, by, reason, driver) {
     "booking:status",
     { bookingId: String(updated._id), status: "cancelled", cancelledBy: by },
     {
-      title: by === "system" ? "Drop request expired" : "Drop declined",
-      body: `${by === "system" ? "The driver did not answer in time." : "The driver could not take your drop."} You have not been charged. Please book another cab.`,
+      title: "No driver accepted",
+      body: "No driver could take your request right now. You have not been charged. Please try again.",
       url: "/activity",
       always: true,
       sms: true,
@@ -877,7 +991,7 @@ export async function declineDrop(driver, bookingId) {
     driver,
   );
   if (!updated) throw invalidState(b);
-  return { id: String(updated._id), status: updated.status };
+  return { id: String(updated._id), status: "cancelled" }; // for this driver it is gone, even if it moved on to someone else
 }
 
 /** Called by the 30-second job: drop requests nobody accepted in time are cancelled and refunded. */
